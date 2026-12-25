@@ -605,11 +605,26 @@ function PruefeLeerlauf {
     [void](Rufe 'druecken' (Ziel 'Still zeigen' 'Button' $null))
     $vor = [int](WarteStand 'Still' '0')
     $texte = @()
-    foreach ($i in 1..4) { $r = Rufe 'druecken' (Ziel 'Stiller Knopf' 'Button' $null); $texte += $r.Text }
-    Pruefe 'Leerlauf: die ersten beiden Male ohne Warnung' ($texte[0] -match 'nichts Lesbares geändert' -and $texte[0] -notmatch 'Leerlauf' -and $texte[1] -notmatch 'Leerlauf') ($texte[0] + ' | ' + $texte[1])
-    Pruefe 'Leerlauf: Warnung ab dem dritten Mal' ($texte[2] -match 'Leerlauf: Genau dieser Schritt hat jetzt 3-mal' -and $texte[3] -match 'jetzt 4-mal') ($texte[2] + ' | ' + $texte[3])
-    $r = Rufe 'druecken' (Ziel 'Stiller Knopf' 'Button' $null)
-    Pruefe 'Leerlauf: der fünfte gleiche Schritt wird nicht mehr ausgeführt' ($r.Fehler -and $r.Text -match '\[(Art|Kind): leerlauf') $r.Text
+    $zeiten = @()
+    foreach ($i in 1..5) {
+        $t = [Diagnostics.Stopwatch]::StartNew()
+        $r = Rufe 'druecken' (Ziel 'Stiller Knopf' 'Button' $null)
+        $texte += $r.Text
+        $zeiten += [string]$t.ElapsedMilliseconds
+    }
+    # Erst nach den fünf Schritten messen: Ein Lesen davor oder dazwischen änderte, womit Geisterhand vergleicht.
+    $t = [Diagnostics.Stopwatch]::StartNew()
+    [void](Rufe 'lesen' @{ fenster = $script:H; max = 1 })
+    $alle = ' || Lesen danach: ' + $t.ElapsedMilliseconds + ' ms'
+    foreach ($i in 0..4) {
+        $was = if ($texte[$i] -match '\[(Art|Kind): leerlauf') { 'nicht ausgeführt' } elseif ($texte[$i] -match 'nichts Lesbares geändert') { 'verglichen, nichts geändert' }
+               elseif ($texte[$i] -match 'Im Fenster geändert[^\n]*\n([^\n]{0,80})') { 'verglichen, geändert: ' + $Matches[1] } else { 'NICHT VERGLICHEN' }
+        if ($texte[$i] -match 'jetzt (\d+)-mal') { $was += ', Zähler ' + $Matches[1] }
+        $alle += ' || Druck ' + ($i + 1) + ' (' + $zeiten[$i] + ' ms): ' + $was
+    }
+    Pruefe 'Leerlauf: die ersten beiden Male ohne Warnung' ($texte[0] -match 'nichts Lesbares geändert' -and $texte[0] -notmatch 'Leerlauf' -and $texte[1] -notmatch 'Leerlauf') $alle
+    Pruefe 'Leerlauf: Warnung ab dem dritten Mal' ($texte[2] -match 'Leerlauf: Genau dieser Schritt hat jetzt 3-mal' -and $texte[3] -match 'jetzt 4-mal') $alle
+    Pruefe 'Leerlauf: der fünfte gleiche Schritt wird nicht mehr ausgeführt' ($r.Fehler -and $r.Text -match '\[(Art|Kind): leerlauf') $alle
     [void](Rufe 'druecken' (Ziel 'Still zeigen' 'Button' $null))
     $ist = WarteStand 'Still' ([string]($vor + 4))
     Pruefe 'Leerlauf: ausgeführt wurden genau vier Schritte' ($ist -eq [string]($vor + 4)) ('Still ist ' + $ist)
@@ -727,6 +742,13 @@ function PruefeTabellenseite {
     Pruefe 'Webseite: die Tabelle zeigt den neuen Stand' ((-not $r.Fehler) -and $r.Text -match 'B-003 \| Kunde 03 \| 30,00 € \| versandt') $r.Text
 }
 
+# Nimmt vom Ende eines Eintrags genau die beiden Zeilen weg, die Geisterhand selbst an eine Antwort hängt: wo die Schreibmarke steht, und wie viel sich
+# geändert hat. Die zweite darf nur Zahlen enthalten, und nach ihnen darf nichts mehr kommen: Jede weitere Zeile und jedes weitere Wort bleibt stehen und fällt auf.
+function OhneMeldung([string]$t) {
+    $t = $t -creplace '\nIm Fenster geändert seit dem letzten Lesen \(\d+ (neu|anders|weg)(, \d+ (anders|weg)){0,2}\)\.\z', ''
+    $t -creplace '\nDanach: Schreibmarke in \w+ "[^"\n]{0,61}"( \(Passwortfeld\))?\.\z', ''
+}
+
 # Schlüssel in Adressen (…?token=…) gehören weder ins Protokoll noch in den Verlauf.
 function PruefeProtokoll {
     $ordner = Join-Path $env:LOCALAPPDATA 'Geisterhand'
@@ -755,11 +777,12 @@ function PruefeProtokoll {
             if ([string]::CompareOrdinal([string]$o.t, $seit) -lt 0) { continue }
             $geprueft++
             $davor = $inhalt
-            $erg = ([string]$o.erg) -replace '\nDanach: Schreibmarke in [^\n]*$', ''      # sagt nur, wo die Schreibmarke steht; kommt bei langsam lesbaren Fenstern dazu
+            $erg = [string]$o.erg
+            $kern = OhneMeldung $erg
             if ($erg -match '\(vorher |(?m)^[~+] \d+ ') { $inhalt++ }
             # Lesende Schritte stehen nur mit ihrer Menge da: Menüs und Fensterlisten in einer Zeile, in Folgen nur der Name des Schritts.
-            elseif ($o.ok -and [string]$o.w -eq 'menue' -and -not $o.p.waehlen -and $erg -match "`n") { $inhalt++ }
-            elseif ($o.ok -and [string]$o.w -eq 'schirm' -and [string]$o.p.aktion -eq 'fenster' -and $erg -match "`n") { $inhalt++ }
+            elseif ($o.ok -and [string]$o.w -eq 'menue' -and -not $o.p.waehlen -and $kern -match "`n") { $inhalt++ }
+            elseif ($o.ok -and [string]$o.w -eq 'schirm' -and [string]$o.p.aktion -eq 'fenster' -and $kern -match "`n") { $inhalt++ }
             elseif ([string]$o.w -eq 'folge' -and $erg -match '(?m)^\d+\. (lesen|text|tabelle|fenster|menue|schirm|bild|downloads): (?!Fehler|Ungewiss|Gesperrt)') { $inhalt++ }
             elseif ([string]$o.w -eq 'folge' -and @($erg -split "`n" | Where-Object { $_ -notmatch '^(\d+\. \w*(: .*)?|Abgebrochen (bei|nach) Schritt .*)$' }).Count -gt 0) { $inhalt++ }
             # Welche Stelle es ist, steht nur auf dem Bau-Server im Ergebnis: Auf einem echten PC könnten es Einträge einer anderen Sitzung sein.
