@@ -15,13 +15,13 @@ namespace Geisterhand
     {
         // ---------------------------------------------------------------- Teilantwort
 
-        const int TeilBudgetMs = 6000, TeilJeMs = 1500;
+        const int TeilBudgetMs = 8000, TeilJeMs = 1500;
 
         /// <summary>
         /// Zweiter Anlauf, wenn ein Fenster nicht rechtzeitig fertig wurde: Ebene für Ebene, jedes Stück mit eigener kurzer Frist. Ein Teil, der
         /// nicht antwortet, bleibt als Zeile stehen (Stumm), damit die übrigen ihren Platz und ihre Nummern behalten. null = auch so kam nichts.
         /// </summary>
-        static Elem BaueTeilweise(AutomationElement start, CacheRequest ebene, out int offen)
+        static Elem BaueTeilweise(AutomationElement start, CacheRequest ganz, CacheRequest ebene, out int offen)
         {
             offen = 0;
             var uhr = Stopwatch.StartNew();
@@ -53,8 +53,14 @@ namespace Geisterhand
                     foreach (var h in Teilfensterliste(s.Item3))
                     {
                         AutomationElement da = null;
-                        if (!stumm.Contains(h))
+                        if (!stumm.Contains(h) && uhr.ElapsedMilliseconds < TeilBudgetMs - 50)
                         {
+                            // Der Regelfall: Dieses Teil antwortet, samt allem, was darin steckt. Dann reicht eine einzige Anfrage.
+                            if (!HatStummeTeile(h))
+                            {
+                                var alles = MitZeitOderNull(() => { using (ganz.Activate()) return AutomationElement.FromHandle(h); }, TeilJeMs);
+                                if (alles != null) { kinder.Add(AusCache(alles, true)); continue; }
+                            }
                             var k = MitZeitOderNull(() => AutomationElement.FromHandle(h), TeilJeMs);
                             if (k != null) da = hole(k, einzeln, TeilJeMs);
                         }

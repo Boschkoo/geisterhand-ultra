@@ -737,7 +737,7 @@ namespace Geisterhand
             // Hängt ein eingebettetes Teil, käme der ganze Baum nie zustande: gleich einzeln lesen, statt erst die volle Zeit abzuwarten.
             if (teilweise && unter <= 0 && HatStummeTeile(hwnd))
             {
-                baum = BaueTeilweise(start, ebene, out offen);
+                baum = BaueTeilweise(start, ganz, ebene, out offen);
                 if (baum != null && offen > 0) { Beschrifte(baum); return baum; }
                 offen = 0;      // es antwortet wieder: ganz gewöhnlich lesen
             }
@@ -745,7 +745,7 @@ namespace Geisterhand
             catch (TimeoutException) when (teilweise)
             {
                 Program.StoppPruefen();
-                baum = BaueTeilweise(start, ebene, out offen);
+                baum = BaueTeilweise(start, ganz, ebene, out offen);
                 if (baum == null) throw;
                 offen = Math.Max(1, offen);
                 Beschrifte(baum);
@@ -1517,6 +1517,8 @@ namespace Geisterhand
         static string FuegeEin(AutomationElement e, IntPtr ziel, IntPtr top, string text)
         {
             bool feld = !Win.IstChromium(ziel) && Win.Klasse(ziel).IndexOf("EDIT", StringComparison.OrdinalIgnoreCase) >= 0;
+            string vorher = FeldWert(e);
+            bool gesehen = true;
             using (var z = new Zwischenablage(text))
             {
                 bool da;
@@ -1530,7 +1532,11 @@ namespace Geisterhand
                     }
                     else TastenAn(e, ziel, top, null, "strg+v");
                     da = z.Abgeholt(3000);
-                    if (da) Win.Antwortet(ziel, 2000);                                                   // das Programm soll fertig sein, ehe wieder etwas anderes darin liegt
+                    if (da)
+                    {
+                        Win.Antwortet(ziel, 2000);
+                        gesehen = WarteAufText(e, text, vorher);      // erst zurückstellen, wenn der Text im Feld steht
+                    }
                 }
                 finally
                 {
@@ -1542,7 +1548,38 @@ namespace Geisterhand
                     throw new Exception("Nicht eingefügt: Das Programm hat den Text nicht aus der Zwischenablage geholt. Steht die Schreibmarke in einem Feld? Sonst ohne einfuegen tippen.");
                 }
             }
-            return "Eingefügt an Fensterteil \"" + Win.Klasse(ziel) + "\": " + text.Length + " Zeichen über die Zwischenablage.";
+            return "Eingefügt an Fensterteil \"" + Win.Klasse(ziel) + "\": " + text.Length + " Zeichen über die Zwischenablage." +
+                   (gesehen ? "" : " Achtung: Im Feld ist der Text nicht zu sehen. Mit lesen nachsehen, nicht blind wiederholen.");
+        }
+
+        /// <summary>Der Inhalt eines Felds, null wenn es keinen meldet.</summary>
+        static string FeldWert(AutomationElement e)
+        {
+            object p;
+            if (e == null) return null;
+            try { return MitZeit(() => e.TryGetCurrentPattern(ValuePattern.Pattern, out p) ? Wert((ValuePattern)p) : null, 1000, "Feld lesen"); } catch { return null; }
+        }
+
+        /// <summary>
+        /// Wartet, bis der eingefügte Text im Feld steht. Den Text kann auch ein anderes Programm abgeholt haben, das die Zwischenablage beobachtet;
+        /// käme ihr alter Inhalt dann schon zurück, fügte das Ziel den ein. false = nach zwei Sekunden noch nicht zu sehen.
+        /// </summary>
+        static bool WarteAufText(AutomationElement e, string text, string vorher)
+        {
+            Func<string, string> kern = t => new string((t ?? "").Where(c => !char.IsWhiteSpace(c)).ToArray());
+            string soll = kern(text);
+            // Nicht zu prüfen: kein bekanntes Feld, oder der Text stand schon vorher darin.
+            if (vorher == null || soll.Length == 0 || kern(vorher).Contains(soll)) { Thread.Sleep(500); return true; }
+            var uhr = System.Diagnostics.Stopwatch.StartNew();
+            string ist = null;
+            while (uhr.ElapsedMilliseconds < 2000)
+            {
+                Program.StoppPruefen();
+                ist = FeldWert(e);
+                if (ist != null && kern(ist).Contains(soll)) return true;
+                Thread.Sleep(40);
+            }
+            return ist != null && ist != vorher;      // das Feld hat den Text angenommen, zeigt ihn aber anders (gekürzt, umgeformt)
         }
 
         public static string Tasten(int nr, IntPtr fenster, string text, string taste, int dauer = 0, bool einfuegen = false)
