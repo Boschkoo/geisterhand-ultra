@@ -55,8 +55,14 @@ namespace Geisterhand
                         AutomationElement da = null;
                         if (!stumm.Contains(h) && uhr.ElapsedMilliseconds < TeilBudgetMs - 50)
                         {
-                            var k = MitZeitOderNull(() => AutomationElement.FromHandle(h), TeilJeMs);
-                            if (k != null) da = hole(k, einzeln, TeilJeMs);
+                            int frist = KlassischesFeld(h) ? 500 : TeilJeMs;
+                            var k = MitZeitOderNull(() => AutomationElement.FromHandle(h), frist);
+                            if (k != null) da = hole(k, einzeln, frist);
+                        }
+                        if (da == null && !stumm.Contains(h))
+                        {
+                            var feld = FeldDirekt(h);
+                            if (feld != null) { kinder.Add(feld); continue; }
                         }
                         if (da == null) { kinder.Add(new Elem { Ct = ControlType.Pane, Name = Win.Titel(h), Stumm = true }); offen++; continue; }
                         var e = AusCache(da, false);
@@ -83,6 +89,37 @@ namespace Geisterhand
         }
 
         static readonly HashSet<ControlType> Einfach = new HashSet<ControlType> { ControlType.Text, ControlType.Button, ControlType.CheckBox, ControlType.RadioButton, ControlType.Edit, ControlType.Image, ControlType.ProgressBar };
+
+        /// <summary>Ein gewöhnliches Eingabefeld von Windows, auch in der Fassung von Windows Forms.</summary>
+        static bool KlassischesFeld(IntPtr h)
+        {
+            string k = Win.Klasse(h);
+            return k.Equals("Edit", StringComparison.OrdinalIgnoreCase) || k.IndexOf(".EDIT.", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        /// <summary>
+        /// Ein Eingabefeld ohne die Bedienschnittstelle gelesen. Hat ein Feld keinen eigenen Namen, sucht Windows ihn beim Fenster davor, und ist das
+        /// gerade das hängende Teil, kommt nie eine Antwort, obwohl das Feld selbst antwortet. null = kein solches Feld, oder es antwortet auch so nicht.
+        /// </summary>
+        static Elem FeldDirekt(IntPtr h)
+        {
+            if (!KlassischesFeld(h)) return null;
+            var e = new Elem { Ct = ControlType.Edit, Id = new[] { 42, (int)h }, An = IsWindowEnabled(h) };
+            IntPtr n, r, zeichen;
+            // Wie überall: Lässt sich nicht feststellen, ob es ein Passwortfeld ist, wird der Inhalt nicht gelesen.
+            e.Passwort = Win.PasswortStil(h) || Win.SendeNachricht(h, 0x00D2, IntPtr.Zero, IntPtr.Zero, 2, 500, out zeichen) == IntPtr.Zero || zeichen != IntPtr.Zero;      // EM_GETPASSWORDCHAR
+            if (Win.SendeNachricht(h, 0x000E, IntPtr.Zero, IntPtr.Zero, 2, 500, out n) == IntPtr.Zero) return null;      // WM_GETTEXTLENGTH
+            if (!e.Passwort)
+            {
+                int max = (int)Math.Min((long)n, 100000) + 1;
+                var sb = new StringBuilder(max);
+                if (HoleText(h, 0x000D, (IntPtr)max, sb, 2, 500, out r) == IntPtr.Zero) return null;      // WM_GETTEXT
+                e.Wert = sb.ToString();
+            }
+            Win.RECT ort;
+            if (Win.GetWindowRect(h, out ort) && ort.Right > ort.Left && ort.Bottom > ort.Top) e.Ort = new System.Windows.Rect(ort.Left, ort.Top, ort.Right - ort.Left, ort.Bottom - ort.Top);
+            return e;
+        }
 
         /// <summary>Sagt dieses Teilfenster selbst (über die ältere Schnittstelle, die nur das Fenster fragt), dass es keine Unterteile hat?</summary>
         static bool Leer(IntPtr h)

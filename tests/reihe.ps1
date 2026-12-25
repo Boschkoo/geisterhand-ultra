@@ -970,7 +970,7 @@ function PruefeTeilantwort {
     Start-Sleep -Milliseconds 1500
     $t = [Diagnostics.Stopwatch]::StartNew()
     $r = Rufe 'lesen' @{ fenster = $script:H2; zeit = 3 } 30
-    Pruefe 'hängt nur ein Teil des Fensters, kommt der Rest als Teilantwort' ((-not $r.Fehler) -and $r.Text -match 'Teilantwort' -and $r.Text -match '\[antwortet nicht\]' -and $r.Text -match '(?m)Button "Harmlos"\s*$' -and $r.Text -match 'Ein Teil fehlt') ('nach ' + $t.ElapsedMilliseconds + ' ms; ' + $r.Text)
+    Pruefe 'hängt nur ein Teil des Fensters, kommt der Rest als Teilantwort' ((-not $r.Fehler) -and $r.Text -match 'Teilantwort' -and $r.Text -match '\[antwortet nicht\]' -and $r.Text -match '(?m)Button "Harmlos"\s*$' -and $r.Text -match 'Ein Teil fehlt' -and @($r.Text -split "`n" | Where-Object { $_ -match '\bEdit\b' }).Count -ge 3) ('nach ' + $t.ElapsedMilliseconds + ' ms; ' + $r.Text)
 }
 
 # Ganz am Ende: Danach reagiert das Testfenster einige Sekunden lang nicht.
