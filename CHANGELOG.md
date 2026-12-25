@@ -13,6 +13,14 @@ Stage 2: sees more, asks first.
 - **Pasting.** `tasten` with `einfuegen=true` puts a text in through the clipboard in one piece. Your clipboard is saved first and restored afterwards, unless you copied something yourself in the meantime. If it cannot be saved, nothing is pasted. Programs that watch the clipboard do not get the text in place of the target; if it does not show up in the field, no further key is sent. The text stays out of the clipboard history and the cloud.
 - **Dragging** inside a window: `klick` with `nach_x` and `nach_y` or `nach_nr`. If the program starts a drag and drop, Geisterhand cancels, because Windows would drop at the position of your real mouse pointer.
 
+### Fixed
+
+- **Geisterhand no longer takes you out of a full-screen game.** Some programs, Edge among them, bring themselves to the front when they are scrolled or operated through Windows UI Automation. Giving the focus back afterwards was too late for a game. While you are in full screen, Geisterhand now uses the mouse wheel and clicks by window message there. Where no such way is known (buttons and menus of ordinary programs, sliders, bringing a window to the front), the step is postponed with a clear message. This applies on your own desktop and no longer depends on a setting; the setting "Keep still while I am in full screen" now means that nothing is opened there either.
+- `starten` puts the new window visibly on the screen you chose, above the full-screen view of the hidden screen, without focus and never on top of a full-screen program. If the window is covered nevertheless, the answer says so. `fensteraktion` with `zeigen` does the same for a window that is already open.
+- `lesen` and `bild` say when a browser window is completely covered: browsers stop drawing then, and the page can be missing.
+- `rollen` in a web page reports the position after the page has come to rest, and says when the whole page scrolled instead of the element you named.
+- A click on a link no longer opens a new window when you happen to hold Shift in the program next to it; the gap for this was small, but it existed.
+
 ### Better with difficult programs
 
 - If a program does not finish answering in time, `lesen` returns a partial answer instead of nothing. A step in a program that does not respond is refused after two seconds; reading and `warten` are patient and wait until it answers again.
@@ -26,7 +34,8 @@ Stage 2: sees more, asks first.
 
 ### Tests
 
-- `tests\reihe.ps1` has 215 checks (133 before), with a second test window for the new features.
+- `tests\reihe.ps1` has 217 checks (133 before), with a second test window for the new features.
+- `tests\vollbild.ps1` is new: a full-screen window records every change of the foreground window without gaps while Geisterhand works behind it.
 
 ## 0.14.0 (2026-12-25)
 
@@ -102,6 +111,14 @@ Stufe 2: sieht mehr, fragt nach.
 - **Einfügen.** `tasten` mit `einfuegen=true` setzt einen Text in einem Stück über die Zwischenablage ein. Deren Inhalt wird vorher gesichert und danach zurückgestellt, außer du hast inzwischen selbst etwas kopiert. Lässt er sich nicht sichern, wird nichts eingefügt. Programme, die die Zwischenablage beobachten, bekommen den Text nicht anstelle des Ziels; steht er danach nicht im Feld, wird keine weitere Taste geschickt. Der Text landet nicht im Verlauf der Zwischenablage und nicht in der Cloud.
 - **Ziehen** innerhalb eines Fensters: `klick` mit `nach_x` und `nach_y` oder `nach_nr`. Beginnt das Programm dabei „Ziehen und Ablegen“, bricht Geisterhand ab, denn Windows würde dort ablegen, wo dein echter Mauszeiger steht.
 
+### Behoben
+
+- **Geisterhand holt dich nicht mehr aus einem Spiel im Vollbild.** Manche Programme, darunter Edge, kommen von selbst nach vorn, wenn sie über die Windows-Bedienschnittstelle gerollt oder bedient werden. Den Fokus danach zurückzugeben war für ein Spiel zu spät. Solange du im Vollbild bist, nimmt Geisterhand dort jetzt Mausrad und Klick als Fensternachricht. Wo es keinen solchen Weg kennt (Knöpfe und Menüs gewöhnlicher Programme, Regler, ein Fenster nach vorn holen), wird der Schritt mit klarer Meldung aufgeschoben. Das gilt auf deinem eigenen Bildschirm und hängt nicht mehr an einer Einstellung; „Stillhalten, solange ich im Vollbild bin“ heißt jetzt, dass dort auch nichts geöffnet wird.
+- `starten` legt das neue Fenster sichtbar auf den Bildschirm, den du festgelegt hast, auch über das Vollbild des versteckten Bildschirms, ohne Fokus und nie über ein Programm im Vollbild. Bleibt es trotzdem verdeckt, sagt die Antwort das. `fensteraktion` mit `zeigen` macht dasselbe für ein schon offenes Fenster.
+- `lesen` und `bild` sagen dazu, wenn ein Browser-Fenster ganz verdeckt ist: Browser zeichnen dann nicht weiter, und die Seite kann fehlen.
+- `rollen` meldet in Webseiten den Stand erst, wenn die Seite steht, und sagt, wenn statt des genannten Elements die ganze Seite gerollt hat.
+- Ein Klick auf einen Link öffnet kein neues Fenster mehr, wenn du im Programm nebenan gerade Umschalt hältst; die Lücke dafür war klein, aber vorhanden.
+
 ### Besser bei schwierigen Programmen
 
 - Wird ein Programm mit der Antwort nicht rechtzeitig fertig, gibt `lesen` eine Teilantwort statt nichts. Ein Schritt in einem Programm, das nicht reagiert, wird nach zwei Sekunden abgelehnt; Lesen und `warten` haben Geduld, bis es wieder antwortet.
@@ -115,7 +132,8 @@ Stufe 2: sieht mehr, fragt nach.
 
 ### Prüfungen
 
-- `tests\reihe.ps1` hat 215 Prüfungen (vorher 133), dazu ein zweites Testfenster für die neuen Merkmale.
+- `tests\reihe.ps1` hat 217 Prüfungen (vorher 133), dazu ein zweites Testfenster für die neuen Merkmale.
+- `tests\vollbild.ps1` ist neu: Ein Fenster im Vollbild schreibt jeden Wechsel im Vordergrund lückenlos mit, während Geisterhand dahinter arbeitet.
 
 ## 0.14.0 (25.12.2026)
 
