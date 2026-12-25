@@ -7,6 +7,11 @@ on:
     branches:
       - stufe2
   workflow_dispatch:
+    inputs:
+      dreimal:
+        description: Die ganze Reihe dreimal statt einmal mit den Gruppen (vor einer Freigabe)
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -32,20 +37,14 @@ jobs:
           echo "::notice title=Linux-Bau::geisterhand.exe $(stat -c %s bau/linux/geisterhand.exe) Byte"
 
   windows:
-    # Zuerst die ganze Reihe, daneben die neuen Gruppen einzeln: So ist schneller zu sehen, woran es liegt.
+    # Die ganze Reihe, daneben die neuen Gruppen einzeln: So ist schneller zu sehen, woran es liegt.
+    # Bei einem Push läuft sie einmal. Dreimal (dann fallen auch Fehler auf, die nur manchmal kommen) nur auf Wunsch, etwa vor einer Freigabe:
+    # von Hand (Actions, Pruefung, Run workflow; GitHub bietet das erst an, wenn diese Datei auch auf main liegt) oder mit [dreimal] im Text des
+    # letzten Commits. Jeder rote Lauf schickt dem Besitzer eine Mail, deshalb nicht öfter als nötig.
     strategy:
       fail-fast: false
       matrix:
-        # Dreimal die ganze Reihe: So fallen auch Fehler auf, die nur manchmal kommen.
-        teil:
-          - 'ganze Reihe 1'
-          - 'ganze Reihe 2'
-          - 'ganze Reihe 3'
-          - PruefeRueckfrage
-          - PruefeTexterkennung,PruefeAlteTeile
-          - PruefeDialoge,PruefeEinfuegen,PruefeZiehen
-          - PruefeTeilantwort,PruefeHaenger
-          - PruefeSeite
+        teil: ${{ fromJSON((inputs.dreimal || contains(github.event.head_commit.message, '[dreimal]')) && '["ganze Reihe 1","ganze Reihe 2","ganze Reihe 3"]' || '["ganze Reihe","PruefeRueckfrage","PruefeTexterkennung,PruefeAlteTeile","PruefeTraege,PruefeBeschaeftigt","PruefeDialoge,PruefeEinfuegen,PruefeZiehen","PruefeTeilantwort,PruefeHaenger","PruefeSeite"]') }}
     name: windows ${{ matrix.teil }}
     runs-on: windows-latest
     timeout-minutes: 20
