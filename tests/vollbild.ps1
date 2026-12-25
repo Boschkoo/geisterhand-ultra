@@ -114,8 +114,13 @@ try {
     Schritt 'Menü wird aufgeschoben' 'menue' @{ fenster = $testFenster; waehlen = 'Datei > Neu' } $auf
     Schritt 'Nach-vorn-Holen wird aufgeschoben' 'fensteraktion' @{ fenster = $testFenster; aktion = 'vorn' } $auf
     Schritt 'zeigen legt nichts über das Spiel und sagt es' 'fensteraktion' @{ fenster = $testFenster; aktion = 'zeigen' } 'ganz verdeckt von "GH Spiel".*Vollbild'
-    Schritt 'starten' 'starten' @{ pfad = 'notepad.exe' } '^Gestartet'
-    Schritt 'Schließen' 'fensteraktion' @{ fenster = 'notepad'; aktion = 'schliessen' } 'Schließen angefordert'
+    # Ob ein Programm beim Öffnen den Fokus nimmt, entscheidet es selbst. Deshalb darf im Vollbild gar nichts aufgehen, auch nicht aus einem schon laufenden Edge.
+    $vorherOffen = (Rufe 'fenster' @{ filter = 'notepad' }).Text
+    Schritt 'starten wird aufgeschoben' 'starten' @{ pfad = 'notepad.exe' } $auf
+    Schritt 'starten mit vorn wird aufgeschoben' 'starten' @{ pfad = 'notepad.exe'; vorn = $true } $auf
+    Schritt 'eine Webseite öffnen wird aufgeschoben' 'starten' @{ pfad = 'https://example.com' } $auf
+    Start-Sleep -Milliseconds 1500
+    Pruefe 'nach dem Aufschieben ist nichts aufgegangen' ((Rufe 'fenster' @{ filter = 'notepad' }).Text -eq $vorherOffen) ''
 
     if ($edge) {
         # Chromium holt sich über die Bedienschnittstelle selbst nach vorn. Hier darf davon nichts zu sehen sein.

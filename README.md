@@ -62,7 +62,7 @@ To measure it yourself: `tests\messen.ps1`.
 - **A screen of its own, if you like.** On first start you choose which of your monitors belongs to Geisterhand. It either shows the hidden screen there or works there in the open. One monitor is enough; the hidden screen is virtual.
 - **Windows as text.** Reads buttons, fields, lists and tables through Windows UI Automation, so screenshots are rarely needed.
 - **Tells the AI what happened.** After a step it reports new or closed windows, changed titles and the changed lines in the window. Errors say whether the step may have arrived.
-- **Full-screen guard.** While you are in a game, film or presentation, anything on your own desktop that could bring a window to the front is done another way or postponed. The hidden screen keeps working. If you want complete quiet, switch on that nothing is opened on your desktop either.
+- **Full-screen guard.** While you are in a game, film or presentation, anything on your own desktop that could bring a window to the front is done another way or postponed. The hidden screen keeps working. No new windows are opened on your desktop during that time. If you want complete quiet, switch on that open windows there are not scrolled and fields of ordinary programs not filled in either.
 - **Question before sensitive steps.** Sending, deleting, buying, publishing and transferring need your click. You can allow everything for 15 minutes or switch the question off.
 - **Stop switch.** `Ctrl + Alt + Pause` stops the assistant at once (while the Geisterhand window is running).
 - **Cancel works.** If you cancel in your AI app, Geisterhand stops waiting and skips the remaining steps. A single click that is already on its way still goes through.

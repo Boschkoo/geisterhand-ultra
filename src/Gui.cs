@@ -1741,7 +1741,7 @@ namespace Geisterhand
                 Sprache.T("Dein Passwort sieht Geisterhand dabei nicht, und die KI füllt nie Passwortfelder aus."));
             Frage(Sprache.T("Stört mich die KI beim Spielen oder im Vollbild?"),
                 Sprache.T("Nein, das soll nicht passieren: Solange du im Vollbild bist, unterlässt sie bei dir alles, was ein Fenster nach vorn holen kann. Auf dem versteckten Bildschirm arbeitet sie weiter. ") +
-                Sprache.T("Fenster öffnen darf sie, ohne Fokus und nie über deinem Spiel. Soll auch das unterbleiben, schalte unter „Einstellungen“ ein, dass die KI im Vollbild stillhält. ") +
+                Sprache.T("Neue Fenster öffnet sie bei dir so lange auch nicht, denn manche Programme holen sich beim Öffnen selbst nach vorn. ") +
                 Sprache.T("Was sie dann nicht tun darf, steht im Verlauf als aufgeschoben (zwei Balken)."));
             Frage(Sprache.T("Warum springt manchmal kurz ein Fenster nach vorn?"),
                 Sprache.T("Einige Programme holen sich selbst nach vorn, wenn in ihnen ein Menü aufgeht. Geisterhand gibt dir das Fenster, in dem du gerade warst, sofort zurück."));
@@ -2131,7 +2131,7 @@ namespace Geisterhand
             LiesEinstellungen();
         }
 
-        static string StillText { get { return Sprache.T("Während du spielst, einen Film schaust oder etwas vorführst, öffnet die KI dann nichts bei dir. Auf dem versteckten Bildschirm arbeitet sie weiter."); } }
+        static string StillText { get { return Sprache.T("Während du spielst, einen Film schaust oder etwas vorführst, rollt die KI dann auch in offenen Fenstern bei dir nicht und füllt keine Felder gewöhnlicher Programme aus. Auf dem versteckten Bildschirm arbeitet sie weiter."); } }
         static string StartText { get { return Sprache.T("Das Fenster liegt nach dem Anmelden in der Taskleiste. So geht Strg + Alt + Pause immer. Die KI kommt auch ohne das aus."); } }
         static string SendenText { get { return Sprache.T("Der automatische Versand kommt mit einer späteren Version. Deine Antwort ist gespeichert und gilt ab dann. Bis dahin bleiben alle Berichte auf deinem PC."); } }
 

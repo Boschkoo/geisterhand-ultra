@@ -184,7 +184,7 @@ namespace Geisterhand
                     string f = S(p, "filter");
                     var z = Sperre.Verdecke(Win.Liste()).Where(x => f == null || Enthaelt(x.Titel, f) || Enthaelt(x.Prozess, f)).Select(x => x.Zeile()).ToList();
                     string grund, voll = Win.Vollbild(out grund);
-                    string kopf = voll == null ? "" : !Win.SchutzAn ? "Der Nutzer ist im Vollbild in " + voll + " (" + grund + "). Am besten auf dem versteckten Bildschirm arbeiten. Bei ihm gehen Lesen, Tippen, Rollen, starten und Browser-Seiten; alles, was ein Fenster nach vorn holen kann, wird aufgeschoben.\n" : "Vollbild-Schutz aktiv: Der Nutzer ist in " + voll + " (" + grund + "). Lesen geht, Öffnen und alles, was ein Fenster nach vorn holen kann, wird aufgeschoben.\n";
+                    string kopf = voll == null ? "" : !Win.SchutzAn ? "Der Nutzer ist im Vollbild in " + voll + " (" + grund + "). Am besten auf dem versteckten Bildschirm arbeiten. Bei ihm gehen Lesen, Tippen, Rollen und Schritte in schon offenen Browser-Fenstern; starten und alles andere, was ein Fenster nach vorn holen kann, wird aufgeschoben.\n" : "Vollbild-Schutz aktiv: Der Nutzer ist in " + voll + " (" + grund + "). Lesen geht, Öffnen und alles, was ein Fenster nach vorn holen kann, wird aufgeschoben.\n";
                     return T(kopf + (z.Count == 0 ? "Keine Fenster gefunden." : string.Join("\n", z)));
                 }
             },
@@ -409,6 +409,7 @@ namespace Geisterhand
                        "Vorher mit fenster nachsehen, ob das Programm schon läuft: Jeder Aufruf startet neu. Antwort: " +
                        "\"Gestartet\", meist mit Prozessnummer und oft bevor das Fenster fertig ist: mit warten titel=... darauf warten. Hat der Nutzer dafür einen Bildschirm festgelegt, steht auch da, ob er das Fenster dort sieht. " +
                        "Programme für die Befehlszeile öffnen sich minimiert. " +
+                       "Ist der Nutzer im Vollbild (Spiel, Film), startet nichts, und es kommt \"Aufgeschoben\": Das neue Fenster könnte ihn herausholen. " +
                        "Gibt es das Ziel nicht oder steht es auf der Sperrliste des Nutzers, kommt ein Fehler und nichts startet.",
                 Params = new[]
                 {

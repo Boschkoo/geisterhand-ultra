@@ -616,7 +616,8 @@ namespace Geisterhand
         }
 
         /// <summary>
-        /// Will der Nutzer im Vollbild ganz Ruhe? Dann öffnet Geisterhand dort auch nichts. Von Haus aus aus, Einschalten: Einstellung vollbildschutz=an.
+        /// Will der Nutzer im Vollbild ganz Ruhe? Dann rollt Geisterhand dort auch nicht und füllt keine Felder gewöhnlicher Programme.
+        /// Von Haus aus aus, Einschalten: Einstellung vollbildschutz=an.
         /// Was einem Fenster den Fokus geben kann, wird im Vollbild unabhängig davon aufgeschoben (Schutz).
         /// </summary>
         public static bool SchutzAn
@@ -1344,9 +1345,6 @@ namespace Geisterhand
             try { return string.Equals(System.IO.Path.GetFullPath(pfad), Environment.ProcessPath, StringComparison.OrdinalIgnoreCase); } catch { return false; }
         }
 
-        // Programme, die sich beim Start schon einmal nach vorn gedrängelt haben. Im Vollbild öffnet Geisterhand sie nicht noch einmal.
-        static readonly HashSet<string> draengler = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-
         /// <summary>Programm oder Datei öffnen, ohne das neue Fenster in den Vordergrund zu holen.</summary>
         public static string Starten(string pfad, string argumente, string ordner, bool vorn)
         {
@@ -1360,11 +1358,10 @@ namespace Geisterhand
             }
             Sperre.PruefeStart(pfad, argumente);
             if (!Program.AmSchirm && Monitore.Gewaehlt() != null) EigenesFenster(ref pfad, ref argumente);
-            string kennung = pfad.Trim().Trim('"');
-            if (kennung.StartsWith("http", StringComparison.OrdinalIgnoreCase)) kennung = "http";      // jede Webadresse öffnet derselbe Browser
-            bool draengelt;
-            lock (draengler) draengelt = draengler.Contains(kennung);
-            Schutz(IntPtr.Zero, vorn ? "Etwas im Vordergrund zu öffnen" : draengelt ? "Das noch einmal zu öffnen (es hat sich beim letzten Mal nach vorn gedrängelt)" : "Ein Programm oder eine Datei zu öffnen", !vorn && !draengelt);
+            // Im Vollbild geht bei ihm gar nichts auf. Ob ein Programm sein neues Fenster nach vorn holt, entscheidet es selbst: „Ohne Fokus zeigen“ ist nur
+            // eine Bitte, und ein schon laufender Browser bekommt sie nicht einmal zu sehen. Von außen ist das nicht sicher zu verhindern (FokusSperre
+            // greift nur, wenn Windows sie annimmt), und zurückgeben unten in der Schleife kommt für ein Spiel zu spät.
+            Schutz(IntPtr.Zero, "Ein Programm, eine Datei oder eine Webseite bei ihm zu öffnen");
             string meldung = null;
             Exception fehler = null;
             var t = new Thread(() =>
@@ -1428,7 +1425,6 @@ namespace Geisterhand
                                     meldung += ok ? " Das Programm hatte sich nach vorn gedrängelt, der Fokus ist zurückgegeben."
                                                   : " Achtung: Das Programm hat den Fokus genommen und ich konnte ihn nicht zurückgeben.";
                                 zurueck = true;
-                                lock (draengler) draengler.Add(kennung);
                                 bis = DateTime.UtcNow.AddMilliseconds(500);      // kurz weiter aufpassen, manche drängeln zweimal
                                 continue;
                             }
