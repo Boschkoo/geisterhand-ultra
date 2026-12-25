@@ -1576,13 +1576,10 @@ namespace Geisterhand
         {
             bool feld = !Win.IstChromium(ziel) && Win.Klasse(ziel).IndexOf("EDIT", StringComparison.OrdinalIgnoreCase) >= 0;
             // Nachgesehen wird im Feld selbst. Ohne nr ist das jenes, das in diesem Fenster gerade die Tastatur hat.
-            var pruef = e;
-            // Ein klassisches Feld ist das Fensterteil selbst: Das ist sicherer als die Frage nach dem Fokus, die unter Last zu spät antwortet.
-            if (pruef == null && feld) try { pruef = MitZeit(() => AutomationElement.FromHandle(ziel), 2000, "Feld suchen"); } catch { }
-            if (pruef == null) pruef = FokusElement(top, 1000);
+            var pruef = e ?? FokusElement(top, 1000);
             // Eine Webseite als Ganzes meldet als Wert ihre Adresse: Darin erscheint der Text nie.
             try { if (pruef != null && pruef.Current.ControlType == ControlType.Document && Win.HatBrowser(top)) pruef = null; } catch { pruef = null; }
-            string vorher = FeldWert(pruef);
+            string vorher = FeldWert(pruef, feld);
             bool? gesehen = null;
             var wer = Zwischenablage.Abholer.Niemand;
             using (var z = new Zwischenablage(text))
@@ -1601,7 +1598,7 @@ namespace Geisterhand
                     if (wer != Zwischenablage.Abholer.Niemand)
                     {
                         Win.Antwortet(ziel, 2000);
-                        gesehen = WarteAufText(pruef, text, vorher, wer == Zwischenablage.Abholer.Ziel ? 500 : 2000);      // erst zurückstellen, wenn der Text im Feld steht
+                        gesehen = WarteAufText(pruef, feld, text, vorher, wer == Zwischenablage.Abholer.Ziel ? 500 : 2000);      // erst zurückstellen, wenn der Text im Feld steht
                     }
                 }
                 finally
@@ -1626,12 +1623,23 @@ namespace Geisterhand
                    (gesehen == true ? "" : " Das Programm hat den Text abgeholt; ob er im Feld steht, ließ sich nicht prüfen.");
         }
 
-        /// <summary>Der Inhalt eines Felds, null wenn es keinen meldet.</summary>
-        static string FeldWert(AutomationElement e)
+        /// <summary>Der Inhalt eines Felds, null wenn es keinen meldet. Klassische mehrzeilige Felder haben keinen Wert, sondern nur einen Text.</summary>
+        static string FeldWert(AutomationElement e, bool klassisch)
         {
-            object p;
+            const int Hoechstens = 200000;
             if (e == null) return null;
-            try { return MitZeit(() => e.TryGetCurrentPattern(ValuePattern.Pattern, out p) ? Wert((ValuePattern)p) : null, 1000, "Feld lesen"); } catch { return null; }
+            try
+            {
+                return MitZeit(() =>
+                {
+                    object p;
+                    if (e.TryGetCurrentPattern(ValuePattern.Pattern, out p)) return Wert((ValuePattern)p);
+                    if (!klassisch || !e.TryGetCurrentPattern(TextPattern.Pattern, out p)) return null;
+                    string t = ((TextPattern)p).DocumentRange.GetText(Hoechstens) ?? "";
+                    return t.Length < Hoechstens ? t : null;      // abgeschnitten ließe sich nicht sagen, ob der Text dahinter steht
+                }, 1000, "Feld lesen");
+            }
+            catch { return null; }
         }
 
         /// <summary>
@@ -1639,7 +1647,7 @@ namespace Geisterhand
         /// käme ihr alter Inhalt dann schon zurück, fügte das Ziel den ein. false = nach zwei Sekunden noch nicht zu sehen, null = nicht zu prüfen.
         /// </summary>
         /// <param name="blindMs">So lange bekommt das Programm Zeit, wenn es nichts zu sehen gibt.</param>
-        static bool? WarteAufText(AutomationElement e, string text, string vorher, int blindMs)
+        static bool? WarteAufText(AutomationElement e, bool klassisch, string text, string vorher, int blindMs)
         {
             Func<string, string> kern = t => new string((t ?? "").Where(c => !char.IsWhiteSpace(c)).ToArray());
             string soll = kern(text);
@@ -1656,7 +1664,7 @@ namespace Geisterhand
             while (uhr.ElapsedMilliseconds < 2000)
             {
                 Program.StoppPruefen();
-                ist = FeldWert(e);
+                ist = FeldWert(e, klassisch);
                 if (ist != null && Vorkommen(kern(ist), soll) > schon) return true;
                 Thread.Sleep(40);
             }
