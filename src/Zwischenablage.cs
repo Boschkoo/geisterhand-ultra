@@ -40,11 +40,12 @@ namespace Geisterhand
         /// </summary>
         class Halter : NativeWindow
         {
-            public string Text;
+            public volatile string Text;                // null = erledigt: Es wird nichts mehr übergeben
             public volatile bool Abgeholt;
 
             protected override void WndProc(ref Message m)
             {
+                if ((m.Msg == 0x0305 || m.Msg == 0x0306) && Text == null) return;
                 if (m.Msg == 0x0305) { if ((uint)m.WParam.ToInt64() == UnicodeText) { Lege(UnicodeText, Bytes(Text)); Abgeholt = true; } return; }      // WM_RENDERFORMAT
                 if (m.Msg == 0x0306)                                                                                                                     // WM_RENDERALLFORMATS
                 {
@@ -146,6 +147,7 @@ namespace Geisterhand
                 finally { CloseClipboard(); }
             }
             catch (Exception x) { Program.Log("Zwischenablage nicht zurückgestellt: " + x.Message); }
+            halter.Text = null;      // sonst legt Windows beim Schließen des Fensters den eingefügten Text noch einmal hinein
             Raeume(alt);
             Ende(allein, drin);
         }

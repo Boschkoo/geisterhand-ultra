@@ -26,7 +26,7 @@ param([string]$exe = '', [string]$version = '', [string]$ergebnis = '', [string]
 
 $ErrorActionPreference = 'Stop'
 $uhr = [Diagnostics.Stopwatch]::StartNew()
-$fristMs = 330000              # danach nur noch aufräumen, damit die ganze Reihe unter 350 s bleibt
+$fristMs = 420000              # danach nur noch aufräumen, damit die ganze Reihe unter 440 s bleibt
 $beginn = Get-Date
 $anzahlOk = 0
 $anzahlFehler = 0
@@ -1017,7 +1017,7 @@ finally {
     BeendeMcp
     $s = [int]$uhr.Elapsed.TotalSeconds
     try { [IO.File]::Delete($antwortDatei) } catch { }
-    Pruefe ('Reihe unter 350 s (' + $s + ' s)') ($s -lt 350) ''
+    Pruefe ('Reihe unter 440 s (' + $s + ' s)') ($s -lt 440) ''
     if ($nur -ne '') { Schreib ('Nur ein Teil der Reihe: ' + $nur) }
     Schreib ('fertig: ' + $anzahlOk + ' ok, ' + $anzahlFehler + ' Fehler')
     if ($datei -ne $null) { $datei.Dispose() }

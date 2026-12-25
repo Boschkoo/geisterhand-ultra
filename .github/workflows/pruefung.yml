@@ -64,6 +64,8 @@ jobs:
         run: |
           $exe = (Get-ChildItem bau -Recurse -Filter geisterhand.exe | Select-Object -First 1).FullName
           $version = Split-Path (Split-Path $exe) -Leaf
+          # Die ganze Reihe hat Text in der Zwischenablage, die Teile laufen mit leerer: Beides muss danach unverändert sein.
+          if (-not $env:TEIL) { Set-Clipboard -Value 'Das gehört dem Nutzer.' }
           $mehr = @(if ($env:TEIL) { '-nur', $env:TEIL })
           powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\reihe.ps1 -exe $exe -version $version -ergebnis "$PWD\ergebnis.txt" @mehr
           $code = $LASTEXITCODE
