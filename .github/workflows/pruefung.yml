@@ -36,14 +36,17 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # Dreimal die ganze Reihe: So fallen auch Fehler auf, die nur manchmal kommen.
         teil:
-          - ''
+          - 'ganze Reihe 1'
+          - 'ganze Reihe 2'
+          - 'ganze Reihe 3'
           - PruefeRueckfrage
           - PruefeTexterkennung,PruefeAlteTeile
           - PruefeDialoge,PruefeEinfuegen,PruefeZiehen
           - PruefeTeilantwort,PruefeHaenger
           - PruefeSeite
-    name: windows ${{ matrix.teil || 'ganze Reihe' }}
+    name: windows ${{ matrix.teil }}
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
@@ -61,7 +64,7 @@ jobs:
       - name: Testreihe
         shell: powershell
         env:
-          TEIL: ${{ matrix.teil }}
+          TEIL: ${{ startsWith(matrix.teil, 'Pruefe') && matrix.teil || '' }}
         run: |
           $exe = (Get-ChildItem bau -Recurse -Filter geisterhand.exe | Select-Object -First 1).FullName
           $version = Split-Path (Split-Path $exe) -Leaf
@@ -77,5 +80,9 @@ jobs:
           for ($i = 0; $i -lt $schlecht.Count -and $i -lt 72; $i += 8) {
             $teil = ($schlecht[$i..([Math]::Min($i + 7, $schlecht.Count - 1))] -join "`n") -replace '%', '%25' -replace "`r", '' -replace "`n", '%0A'
             "::notice title=Testreihe $($i / 8 + 1)::$teil"
+          }
+          if ($schlecht -match 'keine Antwort nach') {
+            $letzte = @(Get-Content "$env:LOCALAPPDATA\Geisterhand\protokoll.log" -Encoding UTF8 | Select-Object -Last 14) -join '%0A'
+            "::notice title=Protokoll::$letzte"
           }
           exit $code
