@@ -96,7 +96,7 @@ On Linux the MCP server starts, but only so that directories can list its tools 
 
 ## Test
 
-`tests\reihe.ps1` operates two test windows of its own and two test pages on the hidden screen and checks every tool, the change reports, redaction, the built-in protection, the question, text recognition and the behaviour on errors: NNN checks in about MMM minutes. The hidden screen has to be empty for it.
+`tests\reihe.ps1` operates two test windows of its own and two test pages on the hidden screen and checks every tool, the change reports, redaction, the built-in protection, the question, text recognition and the behaviour on errors: 189 checks in a little over five minutes. The hidden screen has to be empty for it.
 
 ```
 powershell -ExecutionPolicy Bypass -File tests\reihe.ps1 -exe C:\path\to\geisterhand.exe -version 0.15.0

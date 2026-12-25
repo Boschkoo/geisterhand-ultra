@@ -23,7 +23,7 @@ Stage 2: sees more, asks first.
 
 ### Tests
 
-- `tests\reihe.ps1` has NNN checks (133 before), with a second test window for the new features.
+- `tests\reihe.ps1` has 189 checks (133 before), with a second test window for the new features.
 
 ## 0.14.0 (2026-12-25)
 
@@ -109,7 +109,7 @@ Stufe 2: sieht mehr, fragt nach.
 
 ### Prüfungen
 
-- `tests\reihe.ps1` hat NNN Prüfungen (vorher 133), dazu ein zweites Testfenster für die neuen Merkmale.
+- `tests\reihe.ps1` hat 189 Prüfungen (vorher 133), dazu ein zweites Testfenster für die neuen Merkmale.
 
 ## 0.14.0 (25.12.2026)
 
