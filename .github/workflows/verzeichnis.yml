@@ -54,6 +54,15 @@ jobs:
             exit 1
           fi
           version="${tag#v}"
+          # Eine Version, die schon im Verzeichnis steht, lässt sich dort nicht mehr ändern.
+          name="$(jq -r .name server.json)"
+          kennung="$(jq -rn --arg n "$name" '$n|@uri')"
+          stand="$(curl -s -o /dev/null -w '%{http_code}' "https://registry.modelcontextprotocol.io/v0/servers/${kennung}/versions/${version}" || true)"
+          if [ "$stand" = "200" ]; then
+            echo "::notice::Version $version steht schon im Verzeichnis. Änderungen an server.json gelten ab der nächsten Version."
+            echo "da=nein" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           adresse="https://github.com/${GITHUB_REPOSITORY}/releases/download/${tag}/geisterhand-${version}.mcpb"
           if ! curl -fsSL -o paket.mcpb "$adresse"; then
             echo "::notice::Zu $tag gibt es noch kein Paket. Der Eintrag folgt, sobald der Ablauf Release fertig ist."
