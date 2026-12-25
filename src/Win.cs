@@ -85,7 +85,7 @@ namespace Geisterhand
         [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
         [DllImport("user32.dll")] public static extern bool BringWindowToTop(IntPtr hWnd);
         [DllImport("user32.dll")] public static extern bool AttachThreadInput(uint a, uint b, bool attach);
-        [DllImport("user32.dll", EntryPoint = "SendMessageTimeoutW")] public static extern IntPtr SendeNachricht(IntPtr hWnd, uint msg, IntPtr w, IntPtr l, uint flags, uint timeout, out IntPtr result);
+        [DllImport("user32.dll", EntryPoint = "SendMessageTimeoutW", SetLastError = true)] public static extern IntPtr SendeNachricht(IntPtr hWnd, uint msg, IntPtr w, IntPtr l, uint flags, uint timeout, out IntPtr result);
         [DllImport("user32.dll")] public static extern IntPtr GetAncestor(IntPtr hWnd, uint flags);
 
         /// <summary>true bei Fenstern auf Chromium-Basis (Edge, Chrome, WebView2, Electron).</summary>
@@ -458,6 +458,7 @@ namespace Geisterhand
             }
             if (p.Aus) throw new Exception("Der Menüpunkt „" + weg + "“ ist gerade deaktiviert.");
             Schutz(fenster, "Einen Menüpunkt zu wählen");      // kann ein Fenster öffnen, das sich nach vorn holt
+            if (Rueckfrage.Heikel(p.Text)) Rueckfrage.Frage(fenster, "menue", weg);
             Program.Unterwegs = true;
             PostMessageW(fenster, 0x0111, (IntPtr)(p.Id & 0xFFFF), IntPtr.Zero);      // WM_COMMAND: so erfährt das Programm von einem gewählten Menüpunkt
             return "Menüpunkt „" + weg + "“ gewählt.";
@@ -480,6 +481,7 @@ namespace Geisterhand
             if (wurzel != IntPtr.Zero) fenster = wurzel;
             Program.Ziel = fenster;
             bool lesen = string.IsNullOrWhiteSpace(waehlen);
+            if (!lesen) Uia.OhneDialog(fenster);
 
             var offen = OffeneMenues(fenster);
             if (offen.Count > 0)
@@ -499,6 +501,8 @@ namespace Geisterhand
                 string w;
                 var p = MenuFinde(punkte, waehlen, out w);
                 if (p.Aus) throw new Exception("Der Menüpunkt „" + w + "“ ist gerade deaktiviert.");
+                if (p.Kinder == null && Rueckfrage.Heikel(p.Text) && Rueckfrage.Frage(fenster, "menue", w) && !OffeneMenues(fenster).Contains(vorn))
+                    throw new Exception("Das Aufklappmenü ist inzwischen zu. Es wurde nichts ausgeführt. Neu öffnen und den Punkt noch einmal wählen.");
                 Program.Unterwegs = true;
                 IntPtr r;
                 SendeNachricht(vorn, 0x01E5, (IntPtr)p.Pos, IntPtr.Zero, 2, 1500, out r);      // MN_SELECTITEM: Eintrag anwählen …
@@ -801,6 +805,102 @@ namespace Geisterhand
         }
 
         /// <summary>
+        /// Ziehen mit gedrückter linker Taste, als Fensternachrichten an das Kindfenster unter dem Startpunkt: Regler, Trennleisten, Markieren, Zeichnen.
+        /// Beginnt das Programm dabei „Ziehen und Ablegen“ (Dateien, Einträge in ein anderes Fenster), bricht Geisterhand ab: Das richtet Windows
+        /// nach der echten Maus, und abgelegt würde dort, wo der Zeiger des Nutzers gerade steht.
+        /// </summary>
+        public static string ZiehPost(IntPtr top, POINT von, POINT nach)
+        {
+            IntPtr ziel = top;
+            for (int n = 0; n < 20; n++)
+            {
+                POINT p = von;
+                ScreenToClient(ziel, ref p);
+                IntPtr k = ChildWindowFromPointEx(ziel, p, 1 | 4);
+                if (k == IntPtr.Zero || k == ziel) break;
+                ziel = k;
+            }
+            if (!IstChromium(ziel) && !IstChromium(top)) Schutz(top, "Ziehen in diesem Fenster");
+            if (!Program.AmSchirm)
+            {
+                uint pid, p2, faden = GetWindowThreadProcessId(ziel, out pid);
+                IntPtr fg = GetForegroundWindow();
+                if (fg != IntPtr.Zero && (GetWindowThreadProcessId(fg, out p2) == faden || p2 == pid))
+                    throw new Exception("Ziehen geht nur in Programmen, in denen der Nutzer nicht gerade selbst arbeitet: " + Uia.Kurz(Titel(fg), 60) + ". Es wurde nichts ausgeführt.");
+            }
+            Func<POINT, IntPtr> stelle = s =>
+            {
+                ScreenToClient(ziel, ref s);
+                s = FuerProgramm(ziel, s);
+                return (IntPtr)(((s.Y & 0xFFFF) << 16) | (s.X & 0xFFFF));
+            };
+            double weit = Math.Sqrt(Math.Pow(nach.X - von.X, 2) + Math.Pow(nach.Y - von.Y, 2));
+            int schritte = (int)Math.Max(8, Math.Min(40, weit / 10));
+            bool abgelegt = false;
+            Program.Unterwegs = true;
+            OhneZusatz(ziel, () =>
+            {
+                PostMessageW(ziel, 0x0200, IntPtr.Zero, stelle(von));
+                LinkeTaste(true);                                             // viele Programme fragen beim Bewegen nach, ob die Taste noch unten ist
+                PostMessageW(ziel, 0x0201, (IntPtr)1, stelle(von));
+                Thread.Sleep(30);
+                POINT hier = von;
+                try
+                {
+                    for (int i = 1; i <= schritte && !abgelegt && !Program.SollEnden; i++)
+                    {
+                        hier = new POINT { X = von.X + (nach.X - von.X) * i / schritte, Y = von.Y + (nach.Y - von.Y) * i / schritte };
+                        LinkeTaste(true);
+                        PostMessageW(ziel, 0x0200, (IntPtr)1, stelle(hier));
+                        Thread.Sleep(12);
+                        abgelegt = AblegenAbbrechen(ziel);
+                    }
+                    Antwortet(ziel, 500);
+                    if (!abgelegt) { Thread.Sleep(30); abgelegt = AblegenAbbrechen(ziel); }
+                }
+                finally
+                {
+                    PostMessageW(ziel, 0x0202, IntPtr.Zero, stelle(hier));      // losgelassen wird immer, auch bei einem Abbruch
+                    Antwortet(ziel, 500);
+                    LinkeTaste(false);
+                }
+            });
+            if (abgelegt)
+            {
+                Program.Unterwegs = false;
+                throw new Exception("Dieses Ziehen geht nicht per Fensternachricht: Das Programm wollte etwas zum Ablegen aufnehmen, und das richtet Windows nach der echten Maus. Abgebrochen, es wurde nichts abgelegt.");
+            }
+            Program.StoppPruefen();
+            return "Gezogen an Fensterteil \"" + Klasse(ziel) + "\" über " + (int)weit + " Punkte";
+        }
+
+        /// <summary>Läuft in diesem Programm gerade Ziehen und Ablegen? Dann mit Esc abbrechen, solange die Taste noch als gedrückt gilt.</summary>
+        static bool AblegenAbbrechen(IntPtr ziel)
+        {
+            uint pid;
+            var g = new GUITHREADINFO();
+            g.cbSize = Marshal.SizeOf(typeof(GUITHREADINFO));
+            uint faden = GetWindowThreadProcessId(ziel, out pid);
+            Func<bool> laeuft = () => GetGUIThreadInfo(faden, ref g) && g.hwndCapture != IntPtr.Zero && Klasse(g.hwndCapture) == "CLIPBRDWNDCLASS";
+            if (!laeuft()) return false;
+            for (int i = 0; i < 40 && laeuft(); i++)
+            {
+                LinkeTaste(true);
+                PostMessageW(g.hwndCapture, 0x0100, (IntPtr)0x1B, (IntPtr)0x00010001);
+                Thread.Sleep(25);
+            }
+            return true;
+        }
+
+        static void LinkeTaste(bool unten)
+        {
+            var z = new byte[256];
+            GetKeyboardState(z);
+            z[1] = (byte)(unten ? 0x80 : 0);
+            SetKeyboardState(z);
+        }
+
+        /// <summary>
         /// Mausrad als Fensternachricht an das Kindfenster unter dem Punkt. Bewegt die echte Maus nicht.
         /// rasten: mehr als 0 = hoch (quer: nach rechts), weniger als 0 = runter (quer: nach links). Antwort: der Fensterteil, der sie bekam.
         /// </summary>
@@ -862,10 +962,17 @@ namespace Geisterhand
         /// Reagiert das Programm dieses Fensters nicht mehr (Windows zeigt dann „Keine Rückmeldung“)? Dann lohnt kein Warten auf eine Antwort:
         /// Die KI erfährt es sofort und muss nicht raten, warum nichts kommt.
         /// </summary>
-        public static void Wach(IntPtr h)
+        public static void Wach(IntPtr h, uint ms = 2000)
         {
             bool haengt = false;
             try { haengt = h != IntPtr.Zero && IsHungAppWindow(h); } catch { }
+            // Windows selbst merkt es erst nach fünf Sekunden. Ein Programm, das gerade nicht zuhört, verrät sich früher: Es lässt eine leere Nachricht liegen.
+            if (!haengt && h != IntPtr.Zero && !Antwortet(h, ms))
+            {
+                int grund = Marshal.GetLastWin32Error();
+                haengt = IsWindow(h) && (grund == 1460 || IsHungAppWindow(h));      // ERROR_TIMEOUT; „Zugriff verweigert“ bei Programmen mit Admin-Rechten zählt nicht
+                if (haengt) throw new Exception("Das Programm reagiert nicht (seit " + (ms / 1000.0).ToString("0.#", CultureInfo.InvariantCulture) + " s keine Antwort): " + Uia.Kurz(Titel(h), 60) + ". Es wurde nichts ausgeführt.");
+            }
             if (haengt) throw new Exception("Das Programm reagiert nicht (Windows meldet „Keine Rückmeldung“): " + Uia.Kurz(Titel(h), 60) + ". Es wurde nichts ausgeführt.");
         }
 

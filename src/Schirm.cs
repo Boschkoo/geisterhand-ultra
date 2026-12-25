@@ -172,7 +172,26 @@ namespace Geisterhand
             return StarteAuf(null, Konsole.Conhost, "\"" + voll + "\"" + (string.IsNullOrEmpty(argumente) ? "" : " " + argumente), ordner, (short)(m == null ? 7 : 4), wo);
         }
 
+        /// <summary>
+        /// Startet Geisterhand selbst auf dem sichtbaren Schreibtisch des Nutzers, auch von einem Prozess auf dem versteckten aus. Nimmt keinen Fokus.
+        /// Gibt den Griff des Prozesses zurück: Über ihn kommt der Rückgabewert; der Aufrufer schließt ihn.
+        /// </summary>
+        public static IntPtr StarteSichtbar(string argumente)
+        {
+            IntPtr griff;
+            StarteAuf("WinSta0\\Default", ExePfad(), argumente, null, 4, null, out griff);      // SW_SHOWNOACTIVATE
+            return griff;
+        }
+
         static int StarteAuf(string desktop, string pfad, string argumente, string ordner, short zeigen, Point? wo = null)
+        {
+            IntPtr griff;
+            int id = StarteAuf(desktop, pfad, argumente, ordner, zeigen, wo, out griff);
+            CloseHandle(griff);
+            return id;
+        }
+
+        static int StarteAuf(string desktop, string pfad, string argumente, string ordner, short zeigen, Point? wo, out IntPtr griff)
         {
             // Ein Anführungszeichen im Pfad würde ihn vorzeitig beenden, und der Rest liefe an den Prüfungen vorbei. Echte Pfade haben keins.
             if (pfad.Contains("\"")) throw new Exception("Der Pfad enthält ein Anführungszeichen. Zusätze gehören in argumente.");
@@ -195,7 +214,8 @@ namespace Geisterhand
                                                        : "Start auf dem versteckten Bildschirm fehlgeschlagen (Windows-Fehler " + nr + ").");
             }
             int id = pi.dwProcessId;
-            CloseHandle(pi.hThread); CloseHandle(pi.hProcess);
+            CloseHandle(pi.hThread);
+            griff = pi.hProcess;
             return id;
         }
 

@@ -25,7 +25,7 @@ namespace Geisterhand
 
     static class Program
     {
-        public const string Version = "0.14.0";
+        public const string Version = "0.15.0";
 
         public static readonly string Ordner =
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Geisterhand");
@@ -196,6 +196,7 @@ namespace Geisterhand
                 return 0;
             }
             if (args[0] == "autostart") { Environment.SetEnvironmentVariable("GEISTERHAND_LEISE", "1"); Gui.Start(); return 0; }
+            if (args[0] == "rueckfrage") return Rueckfrage.Lauf(args.Length > 1 ? args[1] : null);      // das Fenster, das den Nutzer vor heiklen Schritten fragt
             if (args[0] == "admindienst") return Admin.Dienst(args.Length > 1 ? args[1] : null);
             if (args[0] == "schirmdienst") { Schirm.Dienst(args.Length > 1 ? args[1] : null); return 0; }
 

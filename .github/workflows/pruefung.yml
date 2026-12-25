@@ -1,0 +1,64 @@
+# Baut den Branch "stufe2" unter Windows und Linux und lässt die Testreihe laufen. Veröffentlicht nichts.
+# Builds the branch "stufe2" on Windows and Linux and runs the test suite. Publishes nothing.
+name: Pruefung
+
+on:
+  push:
+    branches:
+      - stufe2
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pruefung-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    # So baut das Verzeichnis Glama: unter Linux, mit den Windows-Bibliotheken aus NuGet.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.x'
+      - run: |
+          dotnet publish src/Geisterhand.csproj -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -p:DebugType=none -p:EnableWindowsTargeting=true -nologo -o bau/linux
+          echo "::notice title=Linux-Bau::geisterhand.exe $(stat -c %s bau/linux/geisterhand.exe) Byte"
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.x'
+      - name: Bauen und Schwärzen prüfen
+        shell: powershell
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File .\bauen.ps1 -OhneTests
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+      - name: Testreihe
+        shell: powershell
+        run: |
+          $exe = (Get-ChildItem bau -Recurse -Filter geisterhand.exe | Select-Object -First 1).FullName
+          $version = Split-Path (Split-Path $exe) -Leaf
+          powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\reihe.ps1 -exe $exe -version $version -ergebnis "$PWD\ergebnis.txt"
+          $code = $LASTEXITCODE
+          # Das Ergebnis steht als Hinweis am Lauf: So ist es ohne Anmeldung zu lesen.
+          $alle = @(Get-Content -LiteralPath .\ergebnis.txt -Encoding UTF8)
+          $schlecht = @($alle | Where-Object { $_ -notmatch '^ok ' })
+          [Console]::OutputEncoding = New-Object Text.UTF8Encoding($false)
+          for ($i = 0; $i -lt $schlecht.Count -and $i -lt 72; $i += 8) {
+            $teil = ($schlecht[$i..([Math]::Min($i + 7, $schlecht.Count - 1))] -join "`n") -replace '%', '%25' -replace "`r", '' -replace "`n", '%0A'
+            "::notice title=Testreihe $($i / 8 + 1)::$teil"
+          }
+          exit $code

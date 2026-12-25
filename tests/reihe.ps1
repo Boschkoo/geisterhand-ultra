@@ -14,14 +14,19 @@
 #   Ab 0.14: Liste "Tabelle" mit den Spalten Name, Groesse, Datum und 20 Zeilen ("Datei 01" ...); "Stiller Knopf" (zählt, zeigt aber nichts) und
 #   "Still zeigen"; "Spaeter aendern" (setzt nach 1,5 s "Spaet: da"); "Haenger" (das Fenster reagiert 9 s nicht); "Tresor oeffnen" und
 #   "Tresor schliessen" (Fenster "GH KeePass Probe"); Fläche "Radfeld" (zählt die Rasten des Mausrads in "Rad")
+# testfenster2.ps1 (Titel "GH Stufe 2") gehört zu den Prüfungen ab 0.15: Rückfrage, Texterkennung, Teilantwort, Dialoge, alte Teile, Einfügen, Ziehen.
+#
+# Die Rückfrage vor heiklen Schritten beantwortet hier eine Datei (GEISTERHAND_RUECKFRAGE_TEST), sonst ginge bei jedem Lauf ein Fenster beim Nutzer auf.
+# Das gilt nur für Fenster, deren Titel mit "GH " beginnt.
 #
 # Nicht geprüft wird der Stopp-Schalter: Seine Datei gilt für jede Geisterhand auf diesem PC, auch für eine, mit der gerade jemand arbeitet.
 # Die Prüfungen setzen die Vorgaben voraus: Grundschutz und Schwärzen sind an.
-param([string]$exe = '', [string]$version = '', [string]$ergebnis = '')
+# -nur lässt einzelne Gruppen laufen, zum Beispiel -nur PruefeRueckfrage,PruefeZiehen (dann zählt das Ergebnis nicht als ganze Reihe).
+param([string]$exe = '', [string]$version = '', [string]$ergebnis = '', [string]$nur = '')
 
 $ErrorActionPreference = 'Stop'
 $uhr = [Diagnostics.Stopwatch]::StartNew()
-$fristMs = 240000              # danach nur noch aufräumen, damit die ganze Reihe unter 260 s bleibt
+$fristMs = 330000              # danach nur noch aufräumen, damit die ganze Reihe unter 350 s bleibt
 $beginn = Get-Date
 $anzahlOk = 0
 $anzahlFehler = 0
@@ -35,6 +40,9 @@ $antworten = @{}
 $abgebrochen = @()
 $gestartet = $false
 $H = ''
+$H2 = ''
+$antwortDatei = Join-Path $env:TEMP ('gh-rueckfrage-' + $PID + '.txt')
+[IO.File]::WriteAllText($antwortDatei, 'ja')
 $marke = 'geheim' + [Guid]::NewGuid().ToString('N').Substring(0, 10)      # steht als ?token=… in einer Adresse und darf in keinem Protokoll landen
 
 # ---------------------------------------------------------------- Ausgabe
@@ -66,6 +74,7 @@ function StarteMcp {
     $i.RedirectStandardInput = $true
     $i.RedirectStandardOutput = $true
     $i.StandardOutputEncoding = New-Object Text.UTF8Encoding($false)
+    $i.EnvironmentVariables['GEISTERHAND_RUECKFRAGE_TEST'] = $script:antwortDatei
     $script:mcp = [Diagnostics.Process]::Start($i)
     $script:lese = $null
     $script:zu = $false
@@ -741,10 +750,218 @@ function PruefeProtokoll {
     Pruefe 'im Verlauf steht kein Fensterinhalt' ($geprueft -gt 50 -and $inhalt -eq 0) ('geprüfte Einträge: ' + $geprueft + ', mit Inhalt: ' + $inhalt)
 }
 
+# ---------------------------------------------------------------- Ab 0.15: zweites Testfenster
+
+function Stand2([string]$wort) {
+    $r = Rufe 'lesen' @{ fenster = $script:H2; suche = ($wort + ':'); alles = $true }
+    $m = [regex]::Match($r.Text, '"' + [regex]::Escape($wort) + ': ?([^"\r\n]*)"')
+    if ($m.Success) { return $m.Groups[1].Value }
+    return '(nicht gefunden) ' + $r.Text
+}
+
+function WarteStand2([string]$wort, [string]$soll) {
+    $t = [Diagnostics.Stopwatch]::StartNew()
+    while ($true) {
+        $ist = Stand2 $wort
+        if ($ist -eq $soll -or $t.ElapsedMilliseconds -gt 2500) { return $ist }
+        Start-Sleep -Milliseconds 100
+    }
+}
+
+function PruefeStand2([string]$name, $r, [string]$wort, [string]$soll) {
+    $ist = WarteStand2 $wort $soll
+    Pruefe $name ((-not $r.Fehler) -and $ist -eq $soll) ($wort + ' ist "' + $ist + '" statt "' + $soll + '"; ' + $r.Text)
+}
+
+function Ziel2([string]$name, $weitere) {
+    $a = @{ fenster = $script:H2; name = $name }
+    if ($weitere -ne $null) { foreach ($k in $weitere.Keys) { $a[$k] = $weitere[$k] } }
+    return $a
+}
+
+function StarteZweites {
+    $skript = Join-Path $PSScriptRoot 'testfenster2.ps1'
+    $r = Rufe 'schirm' @{ aktion = 'start'; pfad = (Join-Path $env:SystemRoot 'System32\conhost.exe'); argumente = ('--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -File "' + $skript + '"') } 25
+    $script:H2 = Handle 'GH Stufe 2' 25
+    Pruefe 'zweites Testfenster liegt auf dem versteckten Bildschirm' ($script:H2 -ne '') $r.Text
+}
+
+function PruefeRueckfrage {
+    try {
+        [IO.File]::WriteAllText($script:antwortDatei, 'nein')
+        $r = Rufe 'druecken' (Ziel2 'Loeschen' $null)
+        $ist = Stand2 'Geklickt'
+        Pruefe 'Rückfrage: abgelehnt heißt, der Knopf wird nicht gedrückt' ($r.Fehler -and $r.Text -match '\[(Art|Kind): nutzer_abgelehnt \| (Angekommen: nein|Arrived: no)' -and $ist -eq '') ('Geklickt ist "' + $ist + '"; ' + $r.Text)
+        $r = Rufe 'klick' (Ziel2 'Loeschen' $null)
+        Pruefe 'Rückfrage: auch klick mit Name fragt' ($r.Fehler -and $r.Text -match '\[(Art|Kind): nutzer_abgelehnt' -and (Stand2 'Geklickt') -eq '') $r.Text
+        $r = Rufe 'klick' @{ fenster = $script:H2; x = 80; y = 75 }
+        Pruefe 'Rückfrage: auch klick auf den bloßen Punkt fragt' ($r.Fehler -and $r.Text -match '\[(Art|Kind): nutzer_abgelehnt' -and (Stand2 'Geklickt') -eq '') $r.Text
+        $r = Rufe 'menue' @{ fenster = $script:H2; waehlen = 'Datei > Alles loeschen' }
+        Pruefe 'Rückfrage: ein heikler Menüpunkt fragt' ($r.Fehler -and $r.Text -match '\[(Art|Kind): nutzer_abgelehnt' -and (Stand2 'Menue') -eq '') $r.Text
+        foreach ($t in 'strg+enter', 'Shift+Delete', 'tab umschalt+entf') {
+            $r = Rufe 'tasten' (Ziel2 'Mehrzeilig' @{ taste = $t })
+            Pruefe ('Rückfrage: tasten mit ' + $t + ' fragt') ($r.Fehler -and $r.Text -match '\[(Art|Kind): nutzer_abgelehnt') $r.Text
+        }
+        $r = Rufe 'tasten' (Ziel2 'Loeschen' @{ taste = 'enter' })
+        Pruefe 'Rückfrage: Enter auf einem heiklen Knopf fragt' ($r.Fehler -and $r.Text -match '\[(Art|Kind): nutzer_abgelehnt') $r.Text
+        $r = Rufe 'druecken' (Ziel2 'Harmlos' $null)
+        PruefeStand2 'Rückfrage: ein harmloser Knopf geht ohne Frage' $r 'Geklickt' 'Harmlos'
+        $r = Rufe 'menue' @{ fenster = $script:H2; waehlen = 'Datei > Neu' }
+        PruefeStand2 'Rückfrage: ein harmloser Menüpunkt geht ohne Frage' $r 'Menue' 'Neu'
+        [IO.File]::WriteAllText($script:antwortDatei, 'zeit')
+        $r = Rufe 'druecken' (Ziel2 'Loeschen' $null)
+        Pruefe 'Rückfrage: ohne Antwort passiert nichts' ($r.Fehler -and $r.Text -match '\[(Art|Kind): rueckfrage_offen' -and (Stand2 'Geklickt') -eq 'Harmlos') $r.Text
+    }
+    finally { [IO.File]::WriteAllText($script:antwortDatei, 'ja') }
+    $r = Rufe 'druecken' (Ziel2 'Loeschen' $null)
+    PruefeStand2 'Rückfrage: nach dem Erlauben wird gedrückt' $r 'Geklickt' 'Loeschen'
+
+    # Das echte Fenster, hier auf dem versteckten Bildschirm: Die KI darf es weder lesen noch beantworten, und geschickte Nachrichten zählen nicht.
+    $daten = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes('{"p":"probe","f":"GH Probe","a":"druecken","n":"Senden"}'))
+    $r = Rufe 'schirm' @{ aktion = 'start'; pfad = $script:exe; argumente = ('rueckfrage ' + $daten) }
+    $w = Handle 'Geisterhand fragt nach' 10
+    Pruefe 'Rückfrage-Fenster geht auf' ($w -ne '') $r.Text
+    if ($w -eq '') { return }
+    foreach ($v in @{ w = 'lesen'; a = @{ fenster = $w } }, @{ w = 'klick'; a = @{ fenster = $w; x = 60; y = 170 } }, @{ w = 'tasten'; a = @{ fenster = $w; taste = 'enter' } }, @{ w = 'bild'; a = @{ fenster = $w } }) {
+        $r = Rufe $v.w $v.a
+        Pruefe ('Rückfrage-Fenster ist für die KI gesperrt (' + $v.w + ')') ($r.Fehler -and $r.Text -match '\[(Art|Kind): gesperrt') $r.Text
+    }
+    Start-Sleep -Milliseconds 1500
+    $r = Rufe 'druecken' (Ziel2 'Rueckfrage antippen' $null)
+    $teile = WarteStand2 'Tippen' '3'
+    Start-Sleep -Milliseconds 300
+    $r = Rufe 'schirm' @{ aktion = 'fenster' }
+    Pruefe 'Rückfrage-Fenster: geschickte Klicks und Tasten beantworten es nicht' ($teile -eq '3' -and $r.Text -match 'Geisterhand fragt nach') ('Teile: ' + $teile + '; ' + $r.Text)
+    Get-CimInstance Win32_Process -Filter ("Name='" + (Split-Path $script:exe -Leaf) + "'") | Where-Object { $_.CommandLine -match ' rueckfrage ' -and $_.ExecutablePath -eq $script:exe } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
+}
+
+function PruefeTexterkennung {
+    $r = Rufe 'druecken' (Ziel2 'Malfenster oeffnen' $null)
+    $w = Handle 'GH Malfenster' 8
+    Pruefe 'Malfenster geht auf' ($w -ne '') $r.Text
+    if ($w -eq '') { return }
+    $r = Rufe 'lesen' @{ fenster = $w }
+    if ($r.Text -match 'Texterkennung nicht verf') { Pruefe 'Texterkennung fehlt auf diesem PC und wird so gemeldet' ($r.Text -match 'Sprachpaket') $r.Text; return }
+    Pruefe 'lesen erkennt den Text eines selbst gemalten Fensters' ((-not $r.Fehler) -and $r.Text -match 'keine lesbaren Elemente' -and $r.Text -match '(?m)^\d+,\d+ "Rechnung Nummer 2741 vom Dezember"') $r.Text
+    Pruefe 'Texterkennung liest auch kleine Schrift' ($r.Text -match 'Der Betrag wird am Freitag gebucht') $r.Text
+    Pruefe 'Texterkennung schwärzt Zugangsschlüssel' ($r.Text -match 'geschwärzt' -and $r.Text -notmatch 'Ab3Ab3Ab3') $r.Text
+    $weiter = [regex]::Match($r.Text, '(?m)^(\d+),(\d+) "Weiter"')
+    $ab = [regex]::Match($r.Text, '(?m)^(\d+),(\d+) "Absenden"')
+    Pruefe 'Texterkennung trennt, was weit auseinander steht' ($weiter.Success -and $ab.Success) $r.Text
+    if ($weiter.Success -and $ab.Success) {
+        [IO.File]::WriteAllText($script:antwortDatei, 'nein')
+        $k = Rufe 'klick' @{ fenster = $w; x = [int]$ab.Groups[1].Value; y = [int]$ab.Groups[2].Value }
+        [IO.File]::WriteAllText($script:antwortDatei, 'ja')
+        Pruefe 'Rückfrage: auch bei erkanntem Text' ($k.Fehler -and $k.Text -match '\[(Art|Kind): nutzer_abgelehnt') $k.Text
+        $k = Rufe 'klick' @{ fenster = $w; x = [int]$weiter.Groups[1].Value; y = [int]$weiter.Groups[2].Value }
+        Pruefe 'klick trifft den Punkt aus der Texterkennung' ((Handle 'GH Malfenster Weiter getroffen' 3) -ne '') $k.Text
+    }
+    $r = Rufe 'lesen' @{ fenster = $script:H2; texterkennung = $true; suche = 'vorname' }
+    Pruefe 'lesen mit texterkennung=true und suche' ((-not $r.Fehler) -and $r.Text -match '(?m)^\d+,\d+ "Vorname:?"' -and $r.Text -notmatch 'Wohnort') $r.Text
+    $r = Rufe 'lesen' @{ fenster = $script:H2; texterkennung = $true; typ = 'Button' }
+    Pruefe 'texterkennung verträgt sich nicht mit typ' ($r.Fehler -and $r.Text -match '\[(Art|Kind): falsche_angabe') $r.Text
+    [void](Rufe 'fensteraktion' @{ fenster = $w; aktion = 'schliessen' })
+}
+
+function PruefeAlteTeile {
+    $r = Rufe 'lesen' @{ fenster = $script:H2 }
+    Pruefe 'namenlose Felder zeigen den Text daneben und darüber' ($r.Text -match 'Edit[^\r\n]*\((bei) "Vorname"\)' -and $r.Text -match 'Edit[^\r\n]*\((bei) "Wohnort"\)') $r.Text
+    $r = Rufe 'schreiben' (Ziel2 'Vorname' @{ text = 'Ada' })
+    PruefeStand2 'ein namenloses Feld ist über seine Beschriftung zu finden' $r 'Feld1' 'Ada'
+    $r = Rufe 'schreiben' (Ziel2 'Wohnort' @{ text = 'Ulm' })
+    PruefeStand2 'auch mit der Beschriftung darüber' $r 'Feld2' 'Ulm'
+    $r = Rufe 'druecken' (Ziel2 'Altes Teil' $null)
+    PruefeStand2 'ein altes Teil ohne Bedienmuster: Standardaktion statt Klick' $r 'Alt' 'Standardaktion'
+    $r = Rufe 'schreiben' (Ziel 'Auswahlfeld' 'ComboBox' @{ text = 'Blau' })
+    PruefeStand 'schreiben wählt in einem Auswahlfeld den Eintrag' $r 'Gewaehlt' 'Blau'
+    $r = Rufe 'schreiben' (Ziel 'Auswahlfeld' 'ComboBox' @{ text = 'gru' })
+    PruefeStand 'schreiben findet den Eintrag auch am eindeutigen Anfang' $r 'Gewaehlt' 'Gruen'
+    $r = Rufe 'schreiben' (Ziel 'Auswahlfeld' 'ComboBox' @{ text = 'Lila' })
+    Pruefe 'ein Eintrag, den es nicht gibt, wird mit der Auswahl gemeldet' ($r.Fehler -and $r.Text -match '\[(Art|Kind): eintrag_fehlt' -and $r.Text -match '"Rot", "Gruen", "Blau"' -and (Stand 'Gewaehlt') -eq 'Gruen') $r.Text
+}
+
+function PruefeDialoge {
+    $r = Rufe 'druecken' (Ziel2 'Modal oeffnen' $null)
+    $d = Handle 'GH Frage offen' 5
+    Pruefe 'Dialog geht auf' ($d -ne '') $r.Text
+    if ($d -eq '') { return }
+    $vorher = Stand2 'Geklickt'
+    foreach ($v in @{ w = 'druecken'; a = (Ziel2 'Harmlos' $null) }, @{ w = 'schreiben'; a = (Ziel2 'Mehrzeilig' @{ text = 'x' }) }, @{ w = 'tasten'; a = (Ziel2 'Mehrzeilig' @{ text = 'x' }) },
+                   @{ w = 'klick'; a = @{ fenster = $script:H2; x = 200; y = 75 } }, @{ w = 'menue'; a = @{ fenster = $script:H2; waehlen = 'Datei > Neu' } }) {
+        $r = Rufe $v.w $v.a
+        Pruefe ('offener Dialog wird genannt (' + $v.w + ')') ($r.Fehler -and $r.Text -match '\[(Art|Kind): dialog_offen' -and $r.Text.Contains('GH Frage offen') -and $r.Text.Contains($d)) $r.Text
+    }
+    $r = Rufe 'lesen' @{ fenster = $script:H2 }
+    Pruefe 'lesen weist auf den offenen Dialog hin' ((-not $r.Fehler) -and $r.Text -match 'wartet der Dialog "GH Frage offen"') $r.Text
+    $r = Rufe 'druecken' (Ziel2 'Fertig' @{ wartezeit = 0 })
+    Pruefe 'ein Element des Dialogs im falschen Fenster gesucht: der Dialog wird genannt' ($r.Fehler -and $r.Text -match '\[(Art|Kind): dialog_offen') $r.Text
+    [void](Rufe 'druecken' @{ fenster = $d; name = 'Fertig' })
+    Start-Sleep -Milliseconds 300
+    $r = Rufe 'druecken' (Ziel2 'Harmlos' $null)
+    PruefeStand2 'nach dem Dialog geht es weiter' $r 'Geklickt' 'Harmlos'
+}
+
+# Was der Nutzer in der Zwischenablage hat, wird hier nur verglichen, nie gezeigt oder verändert.
+function Abdruck {
+    Add-Type -AssemblyName System.Windows.Forms
+    for ($i = 0; $i -lt 20; $i++) {
+        try {
+            $o = [Windows.Forms.Clipboard]::GetDataObject()
+            if ($o -eq $null) { return 'leer' }
+            $f = @($o.GetFormats($false) | Where-Object { $_ -notmatch '^(ExcludeClipboardContentFromMonitorProcessing|CanIncludeInClipboardHistory|CanUploadToCloudClipboard|DataObject|Ole Private Data|FileContents)$' } | Sort-Object)
+            $h = [string][Windows.Forms.Clipboard]::GetText()
+            return ($f -join ',') + '#' + $h.Length + '#' + $h.GetHashCode()
+        } catch { Start-Sleep -Milliseconds 50 }
+    }
+    return 'nicht lesbar'
+}
+
+function PruefeEinfuegen {
+    $vorher = Abdruck
+    [void](Rufe 'schreiben' (Ziel2 'Mehrzeilig' @{ text = '' }))
+    $r = Rufe 'tasten' (Ziel2 'Mehrzeilig' @{ text = "Zeile eins`nZeile zwei, äöü €"; einfuegen = $true })
+    if ($r.Fehler -and $r.Text -match 'nicht zu sichern') { Pruefe 'Einfügen: nicht zu sichernder Inhalt wird nicht angetastet' ((Abdruck) -eq $vorher) $r.Text; return }
+    PruefeStand2 'Einfügen über die Zwischenablage' $r 'Feld3' 'Zeile eins|Zeile zwei, äöü €'
+    Pruefe 'die Zwischenablage ist danach wie vorher' ((Abdruck) -eq $vorher) 'Der Inhalt ist ein anderer (hier wird er nicht gezeigt).'
+    $r = Rufe 'tasten' @{ fenster = $script:H; name = 'Kennwort'; typ = 'Edit'; text = 'x'; einfuegen = $true }
+    Pruefe 'Einfügen in ein Passwortfeld wird abgelehnt' ($r.Fehler -and $r.Text -match '\[(Art|Kind): nur_nutzer') $r.Text
+    $r = Rufe 'tasten' (Ziel2 'Harmlos' @{ text = 'x'; einfuegen = $true })
+    Pruefe 'Einfügen, wo es kein Feld gibt, wird gemeldet' ($r.Fehler -and $r.Text -match '\[(Art|Kind): zwischenablage' -and (Abdruck) -eq $vorher) $r.Text
+    $r = Rufe 'tasten' (Ziel2 'Mehrzeilig' @{ taste = 'enter'; einfuegen = $true })
+    Pruefe 'einfuegen braucht text' ($r.Fehler -and $r.Text -match '\[(Art|Kind): falsche_angabe') $r.Text
+}
+
+function PruefeZiehen {
+    $l = Rufe 'lesen' @{ fenster = $script:H2; texterkennung = $true; suche = 'Vorname' }
+    $r = Rufe 'klick' (Ziel2 'Zugfeld' @{ nach_x = 60; nach_y = 420 })
+    $ist = Stand2 'Zug'
+    Pruefe 'Ziehen kommt mit gedrückter Taste an' ((-not $r.Fehler) -and $r.Text -match '^Gezogen' -and $ist -match '^150,60 nach -?\d+,\d+ gezogen$') ('Zug ist "' + $ist + '"; ' + $r.Text)
+    $r = Rufe 'klick' (Ziel2 'Ablegefeld' @{ nach_x = 60; nach_y = 420 })
+    $ist = WarteStand2 'Ablage' 'Ergebnis None'
+    Pruefe 'Ziehen und Ablegen wird erkannt und abgebrochen, ohne etwas abzulegen' ($r.Fehler -and $r.Text -match '\[(Art|Kind): ziehen_geht_nicht' -and $ist -eq 'Ergebnis None') ('Ablage ist "' + $ist + '"; ' + $r.Text)
+    $r = Rufe 'klick' (Ziel2 'Zugfeld' @{ nach_x = 60 })
+    Pruefe 'Ziehen braucht beide Zielangaben' ($r.Fehler -and $r.Text -match '\[(Art|Kind): falsche_angabe') $r.Text
+}
+
+# Zuletzt am zweiten Fenster: Danach steckt darin ein Teil, das nicht mehr antwortet.
+function PruefeTeilantwort {
+    [void](Rufe 'druecken' (Ziel2 'Teil haengt' $null))
+    Start-Sleep -Milliseconds 1500
+    $t = [Diagnostics.Stopwatch]::StartNew()
+    $r = Rufe 'lesen' @{ fenster = $script:H2; zeit = 3 } 30
+    Pruefe 'hängt nur ein Teil des Fensters, kommt der Rest als Teilantwort' ((-not $r.Fehler) -and $r.Text -match 'Teilantwort' -and $r.Text -match '\[antwortet nicht\]' -and $r.Text -match 'Button "Harmlos"') ('nach ' + $t.ElapsedMilliseconds + ' ms; ' + $r.Text)
+}
+
 # Ganz am Ende: Danach reagiert das Testfenster einige Sekunden lang nicht.
 function PruefeHaenger {
     [void](Rufe 'druecken' (Ziel 'Haenger' 'Button' $null))
-    Start-Sleep -Milliseconds 6200
+    # Windows selbst merkt es erst nach fünf Sekunden. Schon vorher gibt es keinen langen Leerlauf und keine leere Antwort.
+    Start-Sleep -Milliseconds 500
+    $t = [Diagnostics.Stopwatch]::StartNew()
+    $r = Rufe 'lesen' @{ fenster = $script:H }
+    $ms = $t.ElapsedMilliseconds
+    Pruefe 'ein Programm, das gerade nicht antwortet, wird nach zwei Sekunden gemeldet' ($r.Fehler -and $r.Text -match '\[(Art|Kind): programm_haengt' -and $ms -lt 3500) ('nach ' + $ms + ' ms; ' + $r.Text)
+    Start-Sleep -Milliseconds ([int][Math]::Max(0, 5700 - $ms))
     $t = [Diagnostics.Stopwatch]::StartNew()
     $r = Rufe 'lesen' @{ fenster = $script:H }
     $ms = $t.ElapsedMilliseconds
@@ -764,9 +981,12 @@ try {
     StarteTestfenster $v
     # Jede Gruppe für sich: Stolpert eine, laufen die anderen trotzdem. Hängt Geisterhand, ist Schluss.
     foreach ($gruppe in 'PruefeFestigkeit', 'PruefeElemente', 'PruefePasswort', 'PruefeMenues', 'PruefeTabelle', 'PruefeAenderungen', 'PruefeErwartung', 'PruefeLeerlauf',
-                        'PruefeRollenTasten', 'PruefeSchutz', 'PruefeDanach', 'PruefeNummern', 'PruefeSeite', 'PruefeTabellenseite', 'PruefeProtokoll') {
+                        'PruefeRollenTasten', 'PruefeSchutz', 'PruefeDanach', 'PruefeNummern', 'PruefeSeite', 'PruefeTabellenseite', 'PruefeProtokoll',
+                        'StarteZweites', 'PruefeRueckfrage', 'PruefeTexterkennung', 'PruefeAlteTeile', 'PruefeDialoge', 'PruefeEinfuegen', 'PruefeZiehen', 'PruefeTeilantwort') {
+        if ($nur -ne '' -and $gruppe -ne 'StarteZweites' -and ($nur -split ',') -notcontains $gruppe) { continue }
         try { & $gruppe } catch { Pruefe $gruppe $false $_.Exception.Message; if ($haengt -or $zu -or $_.Exception.Message -match 'angehalten') { throw 'Reihe vorzeitig beendet.' } }
     }
+    if ($nur -ne '') { throw 'Nur einzelne Gruppen geprüft.' }
     PruefeAbbruch 'normal' @{ titel = 'GH gibt es nicht 4711'; sekunden = 60 }
     PruefeAbbruch 'versteckter Bildschirm' @{ fenster = $H; suche = 'GH gibt es nicht 4711'; sekunden = 60 }
     $t = [Diagnostics.Stopwatch]::StartNew()
@@ -795,7 +1015,8 @@ finally {
     Pruefe 'geisterhand.exe beendet sich, wenn die Verbindung endet' $sauber ''
     BeendeMcp
     $s = [int]$uhr.Elapsed.TotalSeconds
-    Pruefe ('Reihe unter 260 s (' + $s + ' s)') ($s -lt 260) ''
+    try { [IO.File]::Delete($antwortDatei) } catch { }
+    Pruefe ('Reihe unter 350 s (' + $s + ' s)') ($s -lt 350) ''
     Schreib ('fertig: ' + $anzahlOk + ' ok, ' + $anzahlFehler + ' Fehler')
     if ($datei -ne $null) { $datei.Dispose() }
 }

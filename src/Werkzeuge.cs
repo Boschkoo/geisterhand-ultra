@@ -199,7 +199,9 @@ namespace Geisterhand
                        "Tabellen tragen den Zusatz [Tabelle: n Zeilen, m Spalten]; große stehen nur als diese eine Zeile da, ihren Inhalt liefert tabelle. " +
                        "Mit geaendert=true kommt nur, was seit dem letzten Lesen neu, anders oder weg ist: das spart nach einem Schritt das erneute Lesen. " +
                        "Namen und Werte sind auf 110 Zeichen gekürzt, den vollen Wortlaut liefert text. bild nur nehmen, wenn hier nichts Brauchbares kommt. " +
-                       "Ohne Treffer kommt \"Nichts gefunden.\"; antwortet das Programm 12 s lang nicht, ist das ein Fehler. Passwörter werden nie gezeigt.",
+                       "Felder ohne Namen zeigen den Text daneben: (bei \"Vorname\"); mit diesem Text sind sie auch über name zu finden. " +
+                       "Liefert ein Fenster gar keine Elemente (Zeichenfläche, selbst gemalte Oberfläche), kommt der Text aus der Texterkennung, je Stück mit einem Punkt x,y für klick. " +
+                       "Ohne Treffer kommt \"Nichts gefunden.\"; wird das Programm in 12 s nicht fertig, kommt eine Teilantwort mit [antwortet nicht] an den fehlenden Stellen; hängt es ganz, ist das ein Fehler. Passwörter werden nie gezeigt.",
                 Params = new[]
                 {
                     new Param("fenster", "string", "Handle (0x...), Programmname oder Teil des Titels; muss auf genau ein Fenster passen. Entfällt, wenn unter angegeben ist."),
@@ -208,12 +210,19 @@ namespace Geisterhand
                     new Param("typ", "string", "Nur Elemente dieser Art, z. B. Button, Edit, Hyperlink, ListItem, CheckBox, MenuItem, TabItem, Text. Lässt sich mit suche verbinden."),
                     new Param("alles", "boolean", "true = auch Elemente zeigen, die gerade nicht im sichtbaren Bereich liegen (Vorgabe false). Bei suche und typ nicht nötig."),
                     new Param("max", "integer", "Höchstzahl Zeilen (Vorgabe 250). Mit dieser Angabe entfällt die Übersicht langer Webseiten, alles kommt der Reihe nach."),
-                    new Param("geaendert", "boolean", "true = nur zeigen, was sich seit dem letzten vollständigen Lesen dieses Fensters (oder der letzten gemeldeten Änderung) getan hat: + neu, ~ anders mit dem Stand davor, - weg. Nur zusammen mit fenster. Wurde das Fenster noch nie gelesen, kommt es ganz.")
+                    new Param("geaendert", "boolean", "true = nur zeigen, was sich seit dem letzten vollständigen Lesen dieses Fensters (oder der letzten gemeldeten Änderung) getan hat: + neu, ~ anders mit dem Stand davor, - weg. Nur zusammen mit fenster. Wurde das Fenster noch nie gelesen, kommt es ganz."),
+                    new Param("texterkennung", "boolean", "true = den Text aus dem Bild des Fensters erkennen statt die Elemente zu lesen, für Text, der nur gemalt ist (Vorgabe false). Antwort: Zeilen mit x,y \"Text\" für klick mit fenster, x und y. Nur mit fenster, dazu suche und max.")
                 },
                 Tun = p =>
                 {
                     int unter = I(p, "unter", 0);
                     IntPtr h = unter > 0 ? IntPtr.Zero : Win.Finde(S(p, "fenster"));
+                    if (B(p, "texterkennung"))
+                    {
+                        if (unter > 0 || S(p, "typ") != null || B(p, "geaendert")) throw new Exception("texterkennung geht nur für ein ganzes Fenster: fenster angeben, dazu höchstens suche und max.");
+                        Win.Wach(h);
+                        return T(Texterkennung.Lesen(h, S(p, "suche"), I(p, "max", 250)));
+                    }
                     if (B(p, "geaendert"))
                     {
                         if (unter > 0 || S(p, "suche") != null || S(p, "typ") != null) throw new Exception("geaendert geht nur für ein ganzes Fenster: nur fenster angeben, ohne unter, suche und typ.");
@@ -299,12 +308,13 @@ namespace Geisterhand
                     new Param("text", "string", "Zeichen, die an der Schreibmarke getippt werden. Ein Zeilenumbruch wird als Enter geschickt."),
                     new Param("taste", "string", "Tasten, durch Leerzeichen getrennt und der Reihe nach gedrückt: enter, tab, esc, backspace, entf, pos1, ende, links, rechts, hoch, runter, bildauf, bildab, leer, f1 bis f12. Kürzel mit Pluszeichen: strg+a, strg+umschalt+s, alt+f4 (strg, alt, umschalt plus eine Taste, ein Buchstabe oder eine Ziffer). Beispiel: \"tab tab enter\"."),
                     new Param("dauer", "integer", "Hält die Taste so viele Millisekunden gedrückt (höchstens 10000) und lässt sie dann los, z. B. runter für 800, um in einer Liste weiterzulaufen. Nur mit genau einer Taste in taste, ohne text und ohne Kürzel."),
+                    new Param("einfuegen", "boolean", "true = den text in einem Stück über die Zwischenablage einfügen statt Zeichen für Zeichen (Vorgabe false). Für lange oder mehrzeilige Texte und Programme, die Getipptes verschlucken; Zeilenumbrüche lösen dabei kein Enter aus. Der Inhalt des Nutzers wird vorher gesichert und danach zurückgestellt; geht das nicht, kommt ein Fehler."),
                     Erwarte()),
                 Tun = p =>
                 {
                     int nr = Nr(p);
                     IntPtr h = nr > 0 ? IntPtr.Zero : Win.Finde(S(p, "fenster"));
-                    return T(Uia.Tasten(nr, h, p.ContainsKey("text") ? p["text"] : null, S(p, "taste"), Math.Max(0, I(p, "dauer", 0))));
+                    return T(Uia.Tasten(nr, h, p.ContainsKey("text") ? p["text"] : null, S(p, "taste"), Math.Max(0, I(p, "dauer", 0)), B(p, "einfuegen")));
                 }
             },
             new Werkzeug
@@ -316,18 +326,29 @@ namespace Geisterhand
                        "Ein so geöffnetes Aufklappmenü geht mit menue weiter. Ziel: nr oder fenster + name (Mitte des Elements), oder fenster + x + y. " +
                        "Antwort: welcher Fensterteil und Punkt getroffen wurde, nicht ob das Programm reagiert hat: \"Danach: ...\" und die gemeldeten Änderungen beachten, erwarte angeben oder lesen. " +
                        "Spiele und Programme, die nur auf die echte Maus hören, reagieren nicht. Löst wie ein echter Klick alles aus, auch Senden oder Löschen. " +
-                       "Hat das Element keine sichtbare Fläche, kommt ein Fehler: dann erst rollen.",
+                       "Hat das Element keine sichtbare Fläche, kommt ein Fehler: dann erst rollen. " +
+                       "Mit nach_nr oder nach_x und nach_y wird stattdessen gezogen: linke Taste am Ausgangspunkt drücken, zum Ziel bewegen, loslassen (Regler, Trennleisten, Markieren, Zeichnen). " +
+                       "Das geht nur innerhalb eines Fensters, nicht zwischen zwei Programmen; nimmt das Programm dabei etwas zum Ablegen auf (Dateien, Karten), bricht Geisterhand ab.",
                 Params = MitZiel(
                     new Param("fenster", "string", "Fenster (Handle 0x..., Programmname oder Teil des Titels), zusammen mit name oder mit x und y."),
                     new Param("x", "integer", "Abstand vom linken Fensterrand in Fensterpunkten, immer zusammen mit y. Punkte aus einem verkleinerten bild erst durch den dort genannten Faktor teilen, bei einem Ausschnitt dessen Anfang dazurechnen."),
                     new Param("y", "integer", "Abstand vom oberen Fensterrand in Fensterpunkten, immer zusammen mit x."),
                     new Param("doppelt", "boolean", "true = Doppelklick (Vorgabe false)."),
                     new Param("rechts", "boolean", "true = rechte Maustaste, öffnet meist ein Aufklappmenü (Vorgabe false)."),
+                    new Param("nach_nr", "integer", "Ziehen: Nummer des Elements im selben Fenster, auf dessen Mitte losgelassen wird."),
+                    new Param("nach_x", "integer", "Ziehen: Abstand des Zielpunkts vom linken Fensterrand in Fensterpunkten, immer zusammen mit nach_y."),
+                    new Param("nach_y", "integer", "Ziehen: Abstand des Zielpunkts vom oberen Fensterrand in Fensterpunkten, immer zusammen mit nach_x."),
                     Erwarte()),
                 Tun = p =>
                 {
                     int nr = Nr(p);
                     IntPtr h = nr > 0 ? IntPtr.Zero : Win.Finde(S(p, "fenster"));
+                    if (S(p, "nach_nr") != null || S(p, "nach_x") != null || S(p, "nach_y") != null)
+                    {
+                        if (S(p, "nach_nr") == null && (S(p, "nach_x") == null || S(p, "nach_y") == null)) throw new Exception("Es fehlt nach_x oder nach_y: Das Ziel des Ziehens braucht beide, oder nach_nr.");
+                        if (B(p, "doppelt") || B(p, "rechts")) throw new Exception("Ziehen geht nur mit der linken Taste: ohne doppelt und rechts.");
+                        return T(Uia.Ziehen(nr, h, I(p, "x", 0), I(p, "y", 0), I(p, "nach_nr", 0), I(p, "nach_x", 0), I(p, "nach_y", 0)));
+                    }
                     return T(Uia.Klick(nr, h, I(p, "x", 0), I(p, "y", 0), B(p, "doppelt"), B(p, "rechts")));
                 }
             },
