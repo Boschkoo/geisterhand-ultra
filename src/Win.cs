@@ -1092,6 +1092,19 @@ namespace Geisterhand
 
         [DllImport("user32.dll")] public static extern bool IsHungAppWindow(IntPtr h);
 
+        /// <summary>
+        /// Hängt dieses Fenster wirklich? Vom versteckten Bildschirm aus lässt Windows keine Nachricht an ein Fenster des Nutzers durch und umgekehrt.
+        /// Das zählt nicht als Hängen, sonst hinge jedes Programm auf dem anderen Bildschirm. Dann entscheidet, was Windows selbst über das Fenster weiß.
+        /// </summary>
+        public static bool Haengt(IntPtr fenster, uint ms)
+        {
+            IntPtr r;
+            if (IsHungAppWindow(fenster)) return true;
+            if (SendeNachricht(fenster, 0x0000, IntPtr.Zero, IntPtr.Zero, 2, ms, out r) != IntPtr.Zero) return false;
+            int warum = Marshal.GetLastWin32Error();
+            return warum == 0 || warum == 1460;      // Zeit abgelaufen
+        }
+
         /// <summary>Läuft in diesem Fenster gerade ein klassisches Menü? Dann das Fenster, dem es gehört.</summary>
         public static IntPtr MenueBesitzer(IntPtr fenster)
         {

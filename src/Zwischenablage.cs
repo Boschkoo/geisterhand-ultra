@@ -138,7 +138,7 @@ namespace Geisterhand
                 if (!drin) throw new Exception("Zwischenablage belegt: Geisterhand fügt gerade an anderer Stelle etwas ein. Es wurde nichts ausgeführt.");
                 halter.CreateHandle(new CreateParams { Parent = (IntPtr)(-3) });      // HWND_MESSAGE: ein Fenster nur für Nachrichten
                 IntPtr besitzer = GetClipboardOwner();
-                if (besitzer != IntPtr.Zero && !Win.Antwortet(besitzer, 1000)) throw Nicht("das Programm, aus dem er stammt, antwortet nicht");
+                if (besitzer != IntPtr.Zero && Win.Haengt(besitzer, 1000)) throw Nicht("das Programm, aus dem er stammt, antwortet nicht");
                 Oeffne();
                 try
                 {
