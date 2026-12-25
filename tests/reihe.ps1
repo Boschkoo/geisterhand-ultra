@@ -922,6 +922,57 @@ function PruefeAlteTeile {
     Pruefe 'ein Eintrag, den es nicht gibt, wird mit der Auswahl gemeldet' ($r.Fehler -and $r.Text -match '\[(Art|Kind): eintrag_fehlt' -and $r.Text -match '"Rot", "Gruen", "Blau"' -and (Stand 'Gewaehlt') -eq 'Gruen') $r.Text
 }
 
+# Ein Fenster, dessen Lesen länger dauert, als Geisterhand beim ersten Mal vergleicht: Die Leerlauf-Bremse muss trotzdem greifen, und sie darf nichts behaupten.
+function PruefeTraege {
+    $r = Rufe 'druecken' (Ziel2 'Traeges Fenster' $null)
+    $w = Handle 'GH Traege' 8
+    Pruefe 'träges Fenster geht auf' ($w -ne '') $r.Text
+    if ($w -eq '') { return }
+    $t = [Diagnostics.Stopwatch]::StartNew()
+    $r = Rufe 'lesen' @{ fenster = $w }
+    $ms = $t.ElapsedMilliseconds
+    $nr = [int][regex]::Match($r.Text, '(?m)^\s*(\d+) Button "Ohne Wirkung"').Groups[1].Value
+    Pruefe 'das träge Fenster braucht zum Lesen über eine Sekunde' ($nr -gt 0 -and $ms -gt 1000) ('nach ' + $ms + ' ms; ' + $r.Text)
+    $texte = @()
+    $alle = 'Lesen ' + $ms + ' ms'
+    foreach ($i in 1..6) {
+        $t = [Diagnostics.Stopwatch]::StartNew()
+        $r = Rufe 'druecken' @{ nr = $nr } 30
+        $texte += $r.Text
+        $alle += ' || Druck ' + $i + ' (' + $t.ElapsedMilliseconds + ' ms): ' + ($r.Text -split '\n' | Select-Object -Last 1)
+    }
+    Pruefe 'träge: der erste Schritt wird nicht verglichen und sagt nichts dazu' ($texte[0] -notmatch 'nichts Lesbares geändert' -and $texte[0] -notmatch 'Ungeprüft|Leerlauf') $alle
+    Pruefe 'träge: ein Schritt mit nr wird nach dem ausgelassenen Vergleich beim zweiten Mal geprüft' ($texte[1] -match 'nichts Lesbares geändert' -and $texte[1] -notmatch 'Ungeprüft|Leerlauf') $alle
+    Pruefe 'träge: gezählt wird nur, was geprüft ist' ($texte[2] -notmatch 'Leerlauf' -and $texte[3] -match 'Leerlauf: Genau dieser Schritt hat jetzt 3-mal' -and $texte[4] -match 'jetzt 4-mal') $alle
+    Pruefe 'träge: danach greift die Sperre' ($r.Fehler -and $r.Text -match '\[(Art|Kind): leerlauf') $alle
+    $ist = WarteStand2 'Traege' '5'
+    Pruefe 'träge: ausgeführt wurden genau fünf Schritte' ($ist -eq '5') ('Traege ist ' + $ist)
+    # Ein Schritt mit Wirkung zählt nie, so oft er auch kommt.
+    $texte = @()
+    foreach ($i in 1..4) { $r = Rufe 'druecken' @{ fenster = $w; name = 'Mit Wirkung' } 30; $texte += $r.Text }
+    Pruefe 'träge: ein Schritt, der jedes Mal wirkt, gilt nie als Leerlauf' (($texte -join ' ') -notmatch 'Leerlauf|Ungeprüft|Fehler' -and $r.Text -match 'Wirkung: 4') ($texte -join ' || ')
+    [void](Rufe 'fensteraktion' @{ fenster = $w; aktion = 'schliessen' })
+
+    # Noch langsamer: Auch die fünf Sekunden für eine Wiederholung reichen nicht. Dann bleibt es offen und zählt nicht als „nichts bewirkt“.
+    $r = Rufe 'druecken' (Ziel2 'Sehr traeges Fenster' $null)
+    $w = Handle 'GH Sehr traege' 8
+    Pruefe 'sehr träges Fenster geht auf' ($w -ne '') $r.Text
+    if ($w -eq '') { return }
+    $texte = @()
+    $alle = ''
+    foreach ($i in 1..3) {
+        $t = [Diagnostics.Stopwatch]::StartNew()
+        $r = Rufe 'klick' @{ fenster = $w; x = 80; y = 65 } 40
+        $texte += $r.Text
+        $alle += ' || Klick ' + $i + ' (' + $t.ElapsedMilliseconds + ' ms): ' + $r.Text
+    }
+    Pruefe 'sehr träge: was sich nicht prüfen ließ, steht erst bei der Wiederholung in der Antwort' ($texte[0] -notmatch 'Ungeprüft' -and $texte[1] -match 'Ungeprüft: Ob dieser Schritt etwas bewirkt hat' -and $texte[1] -notmatch 'lief jetzt') $alle
+    Pruefe 'sehr träge: ungeprüft gilt nicht als Leerlauf, ab dem dritten Mal mit Hinweis' ($texte[2] -match 'Genau dieser Schritt lief jetzt 3-mal' -and ($texte -join ' ') -notmatch 'Leerlauf|nichts Lesbares geändert') $alle
+    $ist = WarteStand2 'Traege' '3'
+    Pruefe 'sehr träge: die Schritte sind trotzdem angekommen' ($ist -eq '3') ('Traege ist ' + $ist)
+    [void](Rufe 'fensteraktion' @{ fenster = $w; aktion = 'schliessen' })
+}
+
 function PruefeDialoge {
     $r = Rufe 'druecken' (Ziel2 'Modal oeffnen' $null)
     $d = Handle 'GH Frage offen' 5
@@ -1026,7 +1077,7 @@ try {
     # Jede Gruppe für sich: Stolpert eine, laufen die anderen trotzdem. Hängt Geisterhand, ist Schluss.
     foreach ($gruppe in 'PruefeFestigkeit', 'PruefeElemente', 'PruefePasswort', 'PruefeMenues', 'PruefeTabelle', 'PruefeAenderungen', 'PruefeErwartung', 'PruefeLeerlauf',
                         'PruefeRollenTasten', 'PruefeSchutz', 'PruefeDanach', 'PruefeNummern', 'PruefeSeite', 'PruefeTabellenseite', 'PruefeProtokoll',
-                        'StarteZweites', 'PruefeRueckfrage', 'PruefeTexterkennung', 'PruefeAlteTeile', 'PruefeDialoge', 'PruefeEinfuegen', 'PruefeZiehen', 'PruefeTeilantwort') {
+                        'StarteZweites', 'PruefeRueckfrage', 'PruefeTexterkennung', 'PruefeAlteTeile', 'PruefeTraege', 'PruefeDialoge', 'PruefeEinfuegen', 'PruefeZiehen', 'PruefeTeilantwort') {
         if ($nur -ne '' -and $gruppe -ne 'StarteZweites' -and ($nur -split ',') -notcontains $gruppe) { continue }
         try { & $gruppe } catch { Pruefe $gruppe $false $_.Exception.Message; if ($haengt -or $zu -or $_.Exception.Message -match 'angehalten') { throw 'Reihe vorzeitig beendet.' } }
     }

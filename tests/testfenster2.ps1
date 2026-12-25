@@ -110,6 +110,51 @@ namespace Gh
         }
     }
 
+    // Braucht jedes Mal lange, bis es seinen Namen nennt. Zwei Fragen kurz hintereinander gehören zum selben Lesen und kosten nur einmal.
+    public class LangsamesTeil : Control
+    {
+        public int Ruhe;
+        long zuletzt = -1000;
+        class Traege : Control.ControlAccessibleObject
+        {
+            LangsamesTeil t;
+            public Traege(LangsamesTeil t) : base(t) { this.t = t; }
+            public override AccessibleRole Role { get { return AccessibleRole.Graphic; } }
+            public override string Name
+            {
+                get
+                {
+                    if (Environment.TickCount - t.zuletzt > 100) Thread.Sleep(t.Ruhe);
+                    t.zuletzt = Environment.TickCount;
+                    return t.Text;
+                }
+                set { }
+            }
+        }
+        protected override AccessibleObject CreateAccessibilityInstance() { return new Traege(this); }
+        protected override void OnPaint(PaintEventArgs e) { e.Graphics.Clear(Color.Khaki); }
+    }
+
+    // Ein Fenster wie auf einem überlasteten Rechner: Es arbeitet richtig, lässt sich aber nur langsam lesen. Eigener Programmfaden, damit das andere flink bleibt.
+    public class Traegfenster : Form
+    {
+        public Traegfenster(string titel, int teile, int ruhe, Action<string> melde)
+        {
+            Text = titel; StartPosition = FormStartPosition.Manual; Location = new Point(200, 160); ClientSize = new Size(420, 160);
+            int ohne = 0, mit = 0;
+            var stand = new Label { Text = "Wirkung: 0" }; stand.SetBounds(20, 60, 200, 20);
+            var a = new Button { Text = "Ohne Wirkung" }; a.SetBounds(20, 20, 120, 28); a.Click += (o, e) => { ohne++; melde(ohne.ToString()); };
+            var b = new Button { Text = "Mit Wirkung" }; b.SetBounds(150, 20, 120, 28); b.Click += (o, e) => { mit++; stand.Text = "Wirkung: " + mit; };
+            Controls.Add(a); Controls.Add(b); Controls.Add(stand);
+            for (int i = 0; i < teile; i++) { var t = new LangsamesTeil { Ruhe = ruhe, Text = "Traeges Teil " + (i + 1) }; t.SetBounds(20 + 90 * i, 100, 80, 40); Controls.Add(t); }
+        }
+        public static void Zeige(string titel, int teile, int ruhe, Action<string> melde)
+        {
+            var f = new Thread(() => Application.Run(new Traegfenster(titel, teile, ruhe, melde)));
+            f.SetApartmentState(ApartmentState.STA); f.IsBackground = true; f.Start();
+        }
+    }
+
     // Versucht, was eine KI versuchen könnte: das Rückfrage-Fenster mit geschickten Nachrichten zu beantworten.
     public static class Antipper
     {
@@ -154,7 +199,7 @@ namespace Gh
             var f2 = Neu(new TextBox(), "", 420, 80, 200, 24); f2.TextChanged += (o, a) => Setze("Feld2", f2.Text);
             var f3 = Neu(new TextBox(), "Mehrzeilig", 20, 130, 300, 80); f3.Multiline = true; f3.AcceptsReturn = true; f3.TextChanged += (o, a) => Setze("Feld3", f3.Text.Replace("\r\n", "|"));
             int y = 10;
-            foreach (var w in new[] { "Geklickt", "Feld1", "Feld2", "Feld3", "Alt", "Zug", "Ablage", "Menue", "Tippen" }) { stand[w] = Neu(new Label(), w + ": ", 650, y, 240, 20); y += 24; }
+            foreach (var w in new[] { "Geklickt", "Feld1", "Feld2", "Feld3", "Alt", "Zug", "Ablage", "Menue", "Tippen", "Traege" }) { stand[w] = Neu(new Label(), w + ": ", 650, y, 240, 20); y += 24; }
             Neu(new Label(), "Vorname:", 20, 63, 90, 20);
             Neu(new Label(), "Wohnort", 420, 60, 120, 18);
             foreach (var n in new[] { "Loeschen", "Harmlos" }) { var k = Neu(new Button(), n, n == "Harmlos" ? 140 : 20, 10, 110, 28); k.Click += (o, a) => Setze("Geklickt", ((Button)o).Text); }
@@ -162,6 +207,9 @@ namespace Gh
             var ma = Neu(new Button(), "Malfenster oeffnen", 380, 10, 130, 28); ma.Click += (o, a) => new Malfenster().Show();
             var st = Neu(new Button(), "Teil haengt", 520, 10, 110, 28); st.Click += (o, a) => Haenger.Bette(this, 20, 480);
             var ti = Neu(new Button(), "Rueckfrage antippen", 420, 120, 160, 28); ti.Click += (o, a) => Setze("Tippen", Antipper.Tippe().ToString());
+            Action<string> traege = s => BeginInvoke((Action)(() => Setze("Traege", s)));
+            var l1 = Neu(new Button(), "Traeges Fenster", 420, 154, 160, 28); l1.Click += (o, a) => { Setze("Traege", "0"); Traegfenster.Zeige("GH Traege", 1, 1200, traege); };
+            var l2 = Neu(new Button(), "Sehr traeges Fenster", 420, 188, 160, 28); l2.Click += (o, a) => { Setze("Traege", "0"); Traegfenster.Zeige("GH Sehr traege", 4, 1500, traege); };
             Neu(new AltesTeil { Melde = s => Setze("Alt", s) }, "Altes Teil", 20, 230, 120, 50);
             Neu(new Zugfeld { Melde = s => Setze("Zug", s) }, "Zugfeld", 20, 300, 300, 120);
             Neu(new Ablegefeld { Melde = s => Setze("Ablage", s) }, "Ablegefeld", 350, 300, 200, 120);

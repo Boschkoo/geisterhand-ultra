@@ -131,7 +131,7 @@ namespace Geisterhand
         }
 
         // Diese Zeilen hängt Geisterhand selbst an eine Antwort an. Sie gehören nicht zu einer Liste davor.
-        static readonly string[] Anhang = { "Danach: ", "Im Fenster geändert", "Leerlauf: ", "[Art: ", "[Kind: ", "Abgebrochen bei Schritt ", "Abgebrochen nach Schritt " };
+        static readonly string[] Anhang = { "Danach: ", "Im Fenster geändert", "Leerlauf: ", "Ungeprüft: ", "[Art: ", "[Kind: ", "Abgebrochen bei Schritt ", "Abgebrochen nach Schritt " };
 
         static bool IstAnhang(string zeile)
         {

@@ -835,9 +835,11 @@ namespace Geisterhand
         // ---------------------------------------------------------------- Schutz gegen Leerlauf
 
         // Derselbe Schritt immer wieder, ohne dass sich etwas tut: So verbrennt eine KI Zeit und Guthaben. Geisterhand zählt mit,
-        // warnt beim dritten Mal und führt den fünften nicht mehr aus. Gezählt wird nur, was nachweislich nichts bewirkt hat.
+        // warnt beim dritten Mal und führt den fünften nicht mehr aus. Gezählt wird nur, was nachweislich nichts bewirkt hat. Ließ sich das nicht
+        // prüfen, bleibt der Zähler stehen: Es zählt nicht, und es löscht auch nichts. Sonst fiele der Schutz auf einem langsamen Rechner still aus.
         static readonly HashSet<string> LeerlaufWerkzeuge = new HashSet<string> { "druecken", "klick", "menue", "rollen" };
-        static readonly Dictionary<string, int> leerlauf = new Dictionary<string, int>();
+        class Zaehlung { public int Leer, Offen; public long Wann; }
+        static readonly Dictionary<string, Zaehlung> leerlauf = new Dictionary<string, Zaehlung>();
         const int LeerlaufWarnung = 3, LeerlaufSperre = 4;
 
         static string Kennung(Werkzeug w, Dictionary<string, string> p)
@@ -871,13 +873,15 @@ namespace Geisterhand
             }
             bool wacht = LeerlaufWerkzeuge.Contains(w.Name) && (w.Name != "menue" || S(p, "waehlen") != null);
             string kennung = wacht ? Kennung(w, p) : null;
+            bool wieder = false;      // lief genau dieser Schritt schon, ohne dass seitdem eine Wirkung bekannt wurde?
             if (wacht)
             {
                 bool genug;
                 lock (leerlauf)
                 {
-                    int zahl;
-                    genug = leerlauf.TryGetValue(kennung, out zahl) && zahl >= LeerlaufSperre;
+                    Zaehlung z;
+                    wieder = leerlauf.TryGetValue(kennung, out z);
+                    genug = wieder && z.Leer >= LeerlaufSperre;
                     if (genug) leerlauf.Remove(kennung);
                 }
                 if (genug)
@@ -896,7 +900,8 @@ namespace Geisterhand
             Program.Notiz = null;
             bool halten = B(p, "halten");
             var lage = w.Wirkt && !halten && !Program.AmAdmin ? Lage.Vorher() : null;
-            if (lage != null && w.Name != "folge" && S(p, "name") == null) Lage.Frisch(ZielVorab(p));
+            if (lage != null && wieder && w.Name != "rollen") lage.VorWiederholung(ZielVorab(p));
+            else if (lage != null && w.Name != "folge" && S(p, "name") == null) Lage.Frisch(ZielVorab(p));
             var uhr = System.Diagnostics.Stopwatch.StartNew();
             string technik = null;
             Ergebnis e;
@@ -905,7 +910,7 @@ namespace Geisterhand
             if (sperre) Win.FokusSperre(true);
             try
             {
-                var t = Task.Run(() => Tue(w, p));      // immer auf einem Hintergrund-Thread, nie auf dem Fenster-Thread
+                var t = Task.Run(() => { if (wieder) Program.StoppPruefen(); return Tue(w, p); });      // immer auf einem Hintergrund-Thread, nie auf dem Fenster-Thread
                 t.Wait();
                 e = t.Result;
             }
@@ -941,18 +946,29 @@ namespace Geisterhand
             if (wacht)
             {
                 // Nichts bewirkt heißt: Der Inhalt wurde verglichen und ist gleich geblieben (beim Rollen: Die Ansicht stand schon am Ende).
-                bool leer = !e.Fehler && (w.Name == "rollen" ? Program.OhneWirkung : lage != null && lage.Verglichen && !lage.Wirkung);
-                int zahl = 0;
-                lock (leerlauf)
-                {
-                    if (!leer) leerlauf.Clear();      // es hat sich etwas getan (oder es ließ sich nicht sagen): Was vorher nichts bewirkte, kann jetzt wirken
-                    else
+                var stand = w.Name == "rollen" ? (Program.OhneWirkung ? Wirkstand.Nichts : Wirkstand.Bewirkt) : lage != null ? lage.Stand : Wirkstand.Ungeprueft;
+                int zahl = 0, offen = 0;
+                if (lief)      // ein Fehler hat nichts ausgeführt: Er belegt keine Wirkung und ist auch keine Wiederholung
+                    lock (leerlauf)
                     {
-                        if (leerlauf.Count > 16) leerlauf.Clear();
-                        leerlauf.TryGetValue(kennung, out zahl);
-                        leerlauf[kennung] = ++zahl;
+                        if (stand == Wirkstand.Bewirkt) leerlauf.Clear();      // es hat sich etwas getan: Was vorher nichts bewirkte, kann jetzt wirken
+                        else
+                        {
+                            Zaehlung z;
+                            if (!leerlauf.TryGetValue(kennung, out z))
+                            {
+                                if (leerlauf.Count > 16) leerlauf.Remove(leerlauf.OrderBy(x => x.Value.Wann).First().Key);
+                                leerlauf[kennung] = z = new Zaehlung();
+                            }
+                            z.Wann = Environment.TickCount64;
+                            if (stand == Wirkstand.Nichts) zahl = ++z.Leer; else { z.Offen++; offen = z.Leer + z.Offen; }
+                        }
                     }
-                }
+                // Nur bei Wiederholungen: Beim ersten Mal in einem großen Fenster ist ein ausgelassener Vergleich der Normalfall.
+                // Mit halten=true wird mit Absicht nicht nachgesehen, und im Admin-Dienst sagt es der fragende Prozess: In beiden Fällen gibt es keine Lage.
+                if (wieder && offen > 0 && lage != null)
+                    e.Text = e.Text.TrimEnd('\n') + "\nUngeprüft: Ob dieser Schritt etwas bewirkt hat, ließ sich nicht feststellen." +
+                             (offen >= LeerlaufWarnung ? " Genau dieser Schritt lief jetzt " + offen + "-mal. Vor dem nächsten Mal mit lesen oder bild nachsehen." : "");
                 if (zahl >= LeerlaufWarnung)
                     e.Text = e.Text.TrimEnd('\n') + "\nLeerlauf: Genau dieser Schritt hat jetzt " + zahl + "-mal nacheinander nichts bewirkt. Nicht weiter wiederholen, sondern mit lesen oder bild prüfen, ob das Ziel stimmt.";
             }

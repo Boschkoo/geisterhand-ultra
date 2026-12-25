@@ -55,6 +55,9 @@ namespace Geisterhand
         }
     }
 
+    /// <summary>Das Programm nimmt gerade keine Nachrichten an. Es wurde nichts an es geschickt.</summary>
+    class HaengtException : Exception { public HaengtException(string was) : base(was) { } }
+
     static class Win
     {
         public delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
@@ -962,18 +965,25 @@ namespace Geisterhand
         /// Reagiert das Programm dieses Fensters nicht mehr (Windows zeigt dann „Keine Rückmeldung“)? Dann lohnt kein Warten auf eine Antwort:
         /// Die KI erfährt es sofort und muss nicht raten, warum nichts kommt.
         /// </summary>
-        public static void Wach(IntPtr h, uint ms = 2000)
+        /// <param name="lesend">true = der Schritt liest nur. Dann darf ein beschäftigtes Programm (Start, große Datei) die ganze Zeit ms brauchen, bis Windows
+        /// es selbst für hängend hält. Ein Schritt, der etwas auslöst, wartet nicht so lange: Er käme sonst an, wenn ihn niemand mehr erwartet.</param>
+        public static void Wach(IntPtr h, uint ms = 2000, bool lesend = false)
         {
-            bool haengt = false;
-            try { haengt = h != IntPtr.Zero && IsHungAppWindow(h); } catch { }
+            if (h == IntPtr.Zero) return;
             // Windows selbst merkt es erst nach fünf Sekunden. Ein Programm, das gerade nicht zuhört, verrät sich früher: Es lässt eine leere Nachricht liegen.
-            if (!haengt && h != IntPtr.Zero && !Antwortet(h, ms))
+            long bis = Environment.TickCount64 + ms;
+            while (!IsHungAppWindow(h))
             {
+                long rest = Math.Max(1, bis - Environment.TickCount64);
+                if (Antwortet(h, (uint)(lesend ? Math.Min(rest, 500) : rest))) return;
                 int grund = Marshal.GetLastWin32Error();
-                haengt = IsWindow(h) && (grund == 1460 || IsHungAppWindow(h));      // ERROR_TIMEOUT; „Zugriff verweigert“ bei Programmen mit Admin-Rechten zählt nicht
-                if (haengt) throw new Exception("Das Programm reagiert nicht (seit " + (ms / 1000.0).ToString("0.#", CultureInfo.InvariantCulture) + " s keine Antwort): " + Uia.Kurz(Titel(h), 60) + ". Es wurde nichts ausgeführt.");
+                if (!IsWindow(h) || (grund != 1460 && !IsHungAppWindow(h))) return;      // ERROR_TIMEOUT; „Zugriff verweigert“ bei Programmen mit Admin-Rechten zählt nicht
+                if (Environment.TickCount64 >= bis)
+                    throw new HaengtException("Das Programm reagiert nicht (seit " + (ms / 1000.0).ToString("0.#", CultureInfo.InvariantCulture) + " s keine Antwort): " + Uia.Kurz(Titel(h), 60) + ". Es wurde nichts ausgeführt.");
+                Program.StoppPruefen();
+                Thread.Sleep(10);
             }
-            if (haengt) throw new Exception("Das Programm reagiert nicht (Windows meldet „Keine Rückmeldung“): " + Uia.Kurz(Titel(h), 60) + ". Es wurde nichts ausgeführt.");
+            throw new HaengtException("Das Programm reagiert nicht (Windows meldet „Keine Rückmeldung“): " + Uia.Kurz(Titel(h), 60) + ". Es wurde nichts ausgeführt.");
         }
 
         static readonly Dictionary<string, int> Vk = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
