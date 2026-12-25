@@ -42,6 +42,9 @@ namespace Geisterhand
         /// <summary>Hinweis aus dem laufenden Schritt, der an die Antwort gehört (zum Beispiel: mehrere Elemente heißen gleich).</summary>
         public static volatile string Notiz;
 
+        /// <summary>Steht nur im Verlauf, für den Nutzer: etwas Besonderes an diesem Schritt. Verlauf.Schreibe holt es ab.</summary>
+        public static volatile string Vermerk;
+
         /// <summary>Die KI-Anwendung hat den laufenden Auftrag zurückgenommen (der Nutzer hat dort auf Abbrechen gedrückt).</summary>
         public static volatile bool Abbruch;
 

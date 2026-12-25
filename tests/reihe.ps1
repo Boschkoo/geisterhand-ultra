@@ -42,7 +42,8 @@ $gestartet = $false
 $H = ''
 $H2 = ''
 $antwortDatei = Join-Path $env:TEMP ('gh-rueckfrage-' + $PID + '.txt')
-[IO.File]::WriteAllText($antwortDatei, 'ja')
+$antwort = 'ja'
+$erlaubt = @()                 # nur für diese Fenster gilt die Antwort: Handle trägt jedes ein, das es findet
 $marke = 'geheim' + [Guid]::NewGuid().ToString('N').Substring(0, 10)      # steht als ?token=… in einer Adresse und darf in keinem Protokoll landen
 
 # ---------------------------------------------------------------- Ausgabe
@@ -152,12 +153,21 @@ function Rufe([string]$werkzeug, $angaben, [int]$sek = 20) {
 
 # ---------------------------------------------------------------- Testfenster
 
+# Was der Nutzer auf eine Rückfrage antworten würde: ja, nein, zeit (keine Antwort) oder frei (er hat gerade alles erlaubt).
+function Antwort([string]$was) {
+    $script:antwort = $was
+    [IO.File]::WriteAllText($script:antwortDatei, ($was + ' ' + ($script:erlaubt -join ' ')))
+}
+
 function Handle([string]$titel, [int]$sek) {
     $t = [Diagnostics.Stopwatch]::StartNew()
     while ($true) {
         $r = Rufe 'schirm' @{ aktion = 'fenster' }
         $m = [regex]::Match($r.Text, '(?m)^(0x[0-9A-Fa-f]+) \S+ "' + [regex]::Escape($titel))
-        if ($m.Success) { return $m.Groups[1].Value }
+        if ($m.Success) {
+            if ($script:erlaubt -notcontains $m.Groups[1].Value) { $script:erlaubt += $m.Groups[1].Value; Antwort $script:antwort }
+            return $m.Groups[1].Value
+        }
         if ($t.Elapsed.TotalSeconds -ge $sek) { return '' }
         Start-Sleep -Milliseconds 250
     }
@@ -497,14 +507,21 @@ function PruefeSeite {
     $t = Rufe 'text' @{ fenster = $w; name = 'Ort'; typ = 'Edit' }
     if ($r.Fehler -and $r.Text -match 'nicht zu sichern') { Pruefe 'Webseite: nicht zu sichernder Inhalt wird nicht angetastet' ((Abdruck) -eq $vorher) $r.Text }
     else { Pruefe 'Webseite: Einfügen über die Zwischenablage' ((-not $r.Fehler) -and $t.Text -eq 'Eingefügt: ä €' -and (Abdruck) -eq $vorher) ($r.Text + ' | ' + $t.Text + ' | Arten vorher ' + ($vorher -split '#')[0] + ', danach ' + ((Abdruck) -split '#')[0]) }
-    [IO.File]::WriteAllText($script:antwortDatei, 'nein')
+    Antwort 'nein'
     try {
         foreach ($werkzeug in 'druecken', 'klick') {
             $r = Rufe $werkzeug @{ fenster = $w; name = 'Absenden'; typ = 'Button' }
             Pruefe ('Webseite: der Knopf Absenden fragt vorher (' + $werkzeug + ')') ($r.Fehler -and $r.Text -match '\[(Art|Kind): nutzer_abgelehnt') $r.Text
         }
+        # Vom Feld Ort aus: Kästchen, Auswahlfeld, Knopf. Angegeben ist das Feld, gedrückt würde der Knopf.
+        $r = Rufe 'tasten' @{ fenster = $w; name = 'Ort'; typ = 'Edit'; taste = 'tab tab tab enter' }
+        Pruefe 'Webseite: Enter fragt auch, wenn erst der Tabulator auf den Knopf führt' ($r.Fehler -and $r.Text -match '\[(Art|Kind): nutzer_abgelehnt' -and $r.Text -match '3 Tasten davor') $r.Text
+        $r = Rufe 'tasten' @{ fenster = $w; taste = 'leer' }
+        Pruefe 'Webseite: auch ohne nr zählt der Knopf mit der Schreibmarke' ($r.Fehler -and $r.Text -match '\[(Art|Kind): nutzer_abgelehnt') $r.Text
+        $r = Rufe 'tasten' @{ fenster = $w; name = 'Ort'; typ = 'Edit'; taste = 'ende enter' }
+        Pruefe 'Webseite: Enter in einem Feld geht ohne Frage' (-not $r.Fehler) $r.Text
     }
-    finally { [IO.File]::WriteAllText($script:antwortDatei, 'ja') }
+    finally { Antwort 'ja' }
 }
 
 # ---------------------------------------------------------------- Festigkeit
@@ -830,7 +847,7 @@ function StarteZweites {
 
 function PruefeRueckfrage {
     try {
-        [IO.File]::WriteAllText($script:antwortDatei, 'nein')
+        Antwort 'nein'
         $r = Rufe 'druecken' (Ziel2 'Loeschen' $null)
         $ist = Stand2 'Geklickt'
         Pruefe 'Rückfrage: abgelehnt heißt, der Knopf wird nicht gedrückt' ($r.Fehler -and $r.Text -match '\[(Art|Kind): nutzer_abgelehnt \| (Angekommen: nein|Arrived: no)' -and $ist -eq '') ('Geklickt ist "' + $ist + '"; ' + $r.Text)
@@ -850,13 +867,23 @@ function PruefeRueckfrage {
         PruefeStand2 'Rückfrage: ein harmloser Knopf geht ohne Frage' $r 'Geklickt' 'Harmlos'
         $r = Rufe 'menue' @{ fenster = $script:H2; waehlen = 'Datei > Neu' }
         PruefeStand2 'Rückfrage: ein harmloser Menüpunkt geht ohne Frage' $r 'Menue' 'Neu'
-        [IO.File]::WriteAllText($script:antwortDatei, 'zeit')
+        Antwort 'zeit'
         $r = Rufe 'druecken' (Ziel2 'Loeschen' $null)
         Pruefe 'Rückfrage: ohne Antwort passiert nichts' ($r.Fehler -and $r.Text -match '\[(Art|Kind): rueckfrage_offen' -and (Stand2 'Geklickt') -eq 'Harmlos') $r.Text
     }
-    finally { [IO.File]::WriteAllText($script:antwortDatei, 'ja') }
+    finally { Antwort 'ja' }
     $r = Rufe 'druecken' (Ziel2 'Loeschen' $null)
     PruefeStand2 'Rückfrage: nach dem Erlauben wird gedrückt' $r 'Geklickt' 'Loeschen'
+
+    # Während einer Freigabe geht alles ohne Frage durch. Dann muss es wenigstens im Verlauf stehen.
+    [void](Rufe 'druecken' (Ziel2 'Harmlos' $null))
+    Antwort 'frei'
+    try { $r = Rufe 'druecken' (Ziel2 'Loeschen' $null) } finally { Antwort 'ja' }
+    PruefeStand2 'Freigabe: der heikle Schritt geht ohne Frage' $r 'Geklickt' 'Loeschen'
+    $pfad = Join-Path (Join-Path $env:LOCALAPPDATA 'Geisterhand') 'verlauf.jsonl'
+    $zeilen = @(Get-Content -LiteralPath $pfad -Tail 40 -Encoding UTF8 | Where-Object { $_ -match 'Loeschen' -and $_ -match '"druecken"' })
+    $letzte = if ($zeilen.Count -gt 0) { $zeilen[$zeilen.Count - 1] } else { '' }
+    Pruefe 'Freigabe: im Verlauf steht, dass nicht gefragt wurde' ($letzte -match 'ohne Rückfrage, Freigabe bis \d\d:\d\d') $letzte
 
     # Das echte Fenster, hier auf dem versteckten Bildschirm: Die KI darf es weder lesen noch beantworten, und geschickte Nachrichten zählen nicht.
     $daten = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes('{"p":"probe","f":"GH Probe","a":"druecken","n":"Senden"}'))
@@ -891,9 +918,9 @@ function PruefeTexterkennung {
     $ab = [regex]::Match($r.Text, '(?m)^(\d+),(\d+) "Absenden"')
     Pruefe 'Texterkennung trennt, was weit auseinander steht' ($weiter.Success -and $ab.Success) $r.Text
     if ($weiter.Success -and $ab.Success) {
-        [IO.File]::WriteAllText($script:antwortDatei, 'nein')
+        Antwort 'nein'
         $k = Rufe 'klick' @{ fenster = $w; x = [int]$ab.Groups[1].Value; y = [int]$ab.Groups[2].Value }
-        [IO.File]::WriteAllText($script:antwortDatei, 'ja')
+        Antwort 'ja'
         Pruefe 'Rückfrage: auch bei erkanntem Text' ($k.Fehler -and $k.Text -match '\[(Art|Kind): nutzer_abgelehnt') $k.Text
         $k = Rufe 'klick' @{ fenster = $w; x = [int]$weiter.Groups[1].Value; y = [int]$weiter.Groups[2].Value }
         Pruefe 'klick trifft den Punkt aus der Texterkennung' ((Handle 'GH Malfenster Weiter getroffen' 3) -ne '') $k.Text

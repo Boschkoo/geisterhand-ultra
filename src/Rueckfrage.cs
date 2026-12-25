@@ -162,8 +162,16 @@ namespace Geisterhand
             if (haupt == IntPtr.Zero) haupt = fenster;
             string titel = Sauber(Win.Titel(haupt), 90), prog = Sauber(Win.Info(haupt).Prozess, 40);
             name = Sauber(name, 160);
-            string probe = Probe(titel);
-            if (probe == null && (!An || FreiBis != null)) return false;
+            string probe = Probe(haupt, titel);
+            if (probe == null && !An) return false;
+            DateTime? frei = probe == "frei" ? DateTime.Now.AddMinutes(1) : probe == null ? FreiBis : null;
+            if (frei != null)
+            {
+                // Der Nutzer soll nachsehen können, was während seiner Freigabe ohne Frage durchging.
+                Program.Vermerk = "ohne Rückfrage, Freigabe bis " + frei.Value.ToString("HH:mm", CultureInfo.InvariantCulture);
+                Program.Log("Rückfrage " + art + " entfällt: " + Program.Vermerk);
+                return false;
+            }
 
             string schritt = prog + "\u0001" + art + "\u0001" + name;
             string wo = " in \"" + (titel.Length > 0 ? titel : prog).Replace('"', '\'') + "\"", was = "\"" + name.Replace('"', '\'') + "\"" + wo;
@@ -192,13 +200,19 @@ namespace Geisterhand
 
         /// <summary>
         /// Nur für die Testreihe: Die Antwort steht in einer Datei, deren Pfad der Prozess schon beim Start mitbekommen haben muss, und sie gilt
-        /// allein für die Testfenster (Titel „GH …“), nie im Admin-Dienst. Ein Werkzeug, das diese Umgebung setzt, gibt es nicht.
+        /// allein für Fenster, deren Titel mit „GH “ beginnt und deren Handle die Testreihe hinter die Antwort geschrieben hat. Nie im Admin-Dienst.
+        /// Ein Werkzeug, das diese Umgebung setzt, gibt es nicht.
         /// </summary>
-        static string Probe(string titel)
+        static string Probe(IntPtr fenster, string titel)
         {
             string datei = Environment.GetEnvironmentVariable("GEISTERHAND_RUECKFRAGE_TEST");
             if (string.IsNullOrEmpty(datei) || Program.AmAdmin || !titel.StartsWith("GH ", StringComparison.Ordinal)) return null;
-            try { return File.ReadAllText(datei).Trim().ToLowerInvariant(); } catch { return null; }
+            try
+            {
+                var t = File.ReadAllText(datei).Split((char[])null, StringSplitOptions.RemoveEmptyEntries);
+                return t.Skip(1).Contains("0x" + fenster.ToInt64().ToString("X")) ? t[0].ToLowerInvariant() : null;
+            }
+            catch { return null; }
         }
 
         static string Sauber(string s, int laenge)

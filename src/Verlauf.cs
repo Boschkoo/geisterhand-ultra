@@ -48,7 +48,9 @@ namespace Geisterhand
                 }
                 o["ok"] = ok;
                 o["ms"] = ms;
-                o["erg"] = Kurz(werkzeug, ergebnis, ok);
+                string vermerk = Program.Vermerk;
+                Program.Vermerk = null;
+                o["erg"] = Kurz(werkzeug, ergebnis, ok) + (vermerk != null ? " (" + vermerk + ")" : "");
                 if (!string.IsNullOrEmpty(technik)) o["tech"] = technik;
                 if (teil != null) o["teil"] = teil;
                 o["q"] = Quelle;

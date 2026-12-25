@@ -68,6 +68,7 @@ namespace Geisterhand
             "Text per Fensternachricht gesetzt in ", "Set text in ",
             "Text gesetzt in ", "Set text in ",
             "Text getippt in ", "Typed text in ",
+            " (ohne Rückfrage, Freigabe bis ", " (without asking, you had allowed everything until ",
             " Zeichen", " characters",
             " Tasten", " keys",
             " gedrückt", " pressed",

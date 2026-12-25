@@ -905,6 +905,7 @@ namespace Geisterhand
             Program.Unterwegs = false;
             Program.OhneWirkung = false;
             Program.Notiz = null;
+            Program.Vermerk = null;
             bool halten = B(p, "halten");
             var lage = w.Wirkt && !halten && !Program.AmAdmin ? Lage.Vorher() : null;
             if (lage != null && wieder && w.Name != "rollen") lage.VorWiederholung(ZielVorab(p));
