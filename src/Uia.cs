@@ -1576,7 +1576,10 @@ namespace Geisterhand
         {
             bool feld = !Win.IstChromium(ziel) && Win.Klasse(ziel).IndexOf("EDIT", StringComparison.OrdinalIgnoreCase) >= 0;
             // Nachgesehen wird im Feld selbst. Ohne nr ist das jenes, das in diesem Fenster gerade die Tastatur hat.
-            var pruef = e ?? FokusElement(top, 1000);
+            var pruef = e;
+            // Ein klassisches Feld ist das Fensterteil selbst: Das ist sicherer als die Frage nach dem Fokus, die unter Last zu spät antwortet.
+            if (pruef == null && feld) try { pruef = MitZeit(() => AutomationElement.FromHandle(ziel), 2000, "Feld suchen"); } catch { }
+            if (pruef == null) pruef = FokusElement(top, 1000);
             // Eine Webseite als Ganzes meldet als Wert ihre Adresse: Darin erscheint der Text nie.
             try { if (pruef != null && pruef.Current.ControlType == ControlType.Document && Win.HatBrowser(top)) pruef = null; } catch { pruef = null; }
             string vorher = FeldWert(pruef);
