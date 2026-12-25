@@ -1,0 +1,802 @@
+﻿# Testreihe über MCP (stdio) gegen eine geisterhand.exe. Alles läuft auf dem versteckten Bildschirm.
+# Start ohne Konsolenfenster:
+#   conhost.exe --headless powershell.exe -NoProfile -ExecutionPolicy Bypass -File reihe.ps1 -exe C:\...\geisterhand.exe -version 0.13.0 -ergebnis C:\...\ergebnis.txt
+# -version ist die Version, die sich über MCP melden muss (Program.Version). Rückgabewert: Zahl der Fehler.
+#
+# Was testfenster.ps1 bereitstellen muss (Titel "GH Testfenster"):
+#   Knöpfe: Zaehlen, Gesperrter Knopf (aus), Dialog oeffnen (Fenster "GH Dialog ..." mit Knopf "Dialog schliessen"), Titel aendern ("GH Testfenster 2")
+#   Felder: Textfeld, Kennwort (Inhalt "streng-geheim"), Kaestchen, Auswahlfeld (Rot, Gruen, Blau), Regler (0 bis 100), Liste (Eintrag 01 bis 40), Baum (Wurzel > Blatt 1, Blatt 2)
+#   Menüleiste: Datei > Neu, Speichern, Drucken (aus); Ansicht > Zoom > Gross, Klein.  Rechtsklick auf "Rechtsklickfeld": Kopieren, Einfuegen
+#   Kasten "Zeilen": "Zeile A" bis "Zeile E" mit je einem Knopf "Loeschen"; dazu "Zeile einfuegen" (oben) und "Zeile C entfernen"
+#   Liste ohne Namen: "Posten 1" bis "Posten 3" mit je einem Knopf "Weg"; dazu "Posten einfuegen" (oben) und "Nur Posten 3 lassen"
+#   Standzeilen "Wort: Wert": Zaehler, Textinhalt, Passwortlaenge, Haken (an/aus), Gewaehlt, Listenwahl, Baumwahl, Reglerstand, Menuewahl,
+#   Kontextwahl, Letzte Zeile, Letzter Posten, Treffer (zählt jeden Knopf in den beiden Listen), Tabellenwahl, Still, Spaet, Rad
+#   Ab 0.14: Liste "Tabelle" mit den Spalten Name, Groesse, Datum und 20 Zeilen ("Datei 01" ...); "Stiller Knopf" (zählt, zeigt aber nichts) und
+#   "Still zeigen"; "Spaeter aendern" (setzt nach 1,5 s "Spaet: da"); "Haenger" (das Fenster reagiert 9 s nicht); "Tresor oeffnen" und
+#   "Tresor schliessen" (Fenster "GH KeePass Probe"); Fläche "Radfeld" (zählt die Rasten des Mausrads in "Rad")
+#
+# Nicht geprüft wird der Stopp-Schalter: Seine Datei gilt für jede Geisterhand auf diesem PC, auch für eine, mit der gerade jemand arbeitet.
+# Die Prüfungen setzen die Vorgaben voraus: Grundschutz und Schwärzen sind an.
+param([string]$exe = '', [string]$version = '', [string]$ergebnis = '')
+
+$ErrorActionPreference = 'Stop'
+$uhr = [Diagnostics.Stopwatch]::StartNew()
+$fristMs = 240000              # danach nur noch aufräumen, damit die ganze Reihe unter 260 s bleibt
+$beginn = Get-Date
+$anzahlOk = 0
+$anzahlFehler = 0
+$datei = $null
+$mcp = $null
+$lese = $null
+$zu = $false
+$haengt = $false
+$letzteId = 0
+$antworten = @{}
+$abgebrochen = @()
+$gestartet = $false
+$H = ''
+$marke = 'geheim' + [Guid]::NewGuid().ToString('N').Substring(0, 10)      # steht als ?token=… in einer Adresse und darf in keinem Protokoll landen
+
+# ---------------------------------------------------------------- Ausgabe
+
+function Schreib([string]$t) {
+    try { [Console]::Out.WriteLine($t) } catch { }
+    if ($script:datei -ne $null) { $script:datei.WriteLine($t) }
+}
+
+function Kurz([string]$t) {
+    $t = ($t -replace '\s*\r?\n\s*', ' / ').Trim()
+    if ($t.Length -gt 600) { $t = $t.Substring(0, 600) + '...' }
+    return $t
+}
+
+function Pruefe([string]$name, [bool]$gut, [string]$antwort) {
+    if ($gut) { $script:anzahlOk++; Schreib ('ok ' + $name) }
+    else { $script:anzahlFehler++; Schreib ('FEHLER ' + $name + ' :: ' + (Kurz $antwort)) }
+}
+
+# ---------------------------------------------------------------- MCP
+
+function StarteMcp {
+    $i = New-Object Diagnostics.ProcessStartInfo
+    $i.FileName = $script:exe
+    $i.Arguments = 'mcp'
+    $i.UseShellExecute = $false
+    $i.CreateNoWindow = $true
+    $i.RedirectStandardInput = $true
+    $i.RedirectStandardOutput = $true
+    $i.StandardOutputEncoding = New-Object Text.UTF8Encoding($false)
+    $script:mcp = [Diagnostics.Process]::Start($i)
+    $script:lese = $null
+    $script:zu = $false
+    $script:haengt = $false
+    $script:antworten = @{}
+}
+
+function BeendeMcp {
+    if ($script:mcp -eq $null) { return }
+    try { $script:mcp.StandardInput.Close() } catch { }
+    try { if (-not $script:mcp.WaitForExit(5000)) { $script:mcp.Kill() } } catch { }
+    $script:mcp = $null
+}
+
+function Sende($nachricht) {
+    # Rohe Bytes: Der StreamWriter von Windows PowerShell nähme die Zeichentabelle der Konsole statt UTF-8.
+    $b = [Text.Encoding]::UTF8.GetBytes((ConvertTo-Json -InputObject $nachricht -Compress -Depth 10) + "`n")
+    $s = $script:mcp.StandardInput.BaseStream
+    $s.Write($b, 0, $b.Length)
+    $s.Flush()
+}
+
+function Auftrag([string]$methode, $angaben) {
+    $script:letzteId++
+    Sende @{ jsonrpc = '2.0'; id = $script:letzteId; method = $methode; params = $angaben }
+    return $script:letzteId
+}
+
+# Nimmt höchstens eine Zeile an und legt sie unter ihrer Nummer ab. Antworten dürfen in beliebiger Reihenfolge kommen.
+function Lies([int]$ms) {
+    if ($script:zu) { return }
+    if ($script:lese -eq $null) { $script:lese = $script:mcp.StandardOutput.ReadLineAsync() }
+    $da = $false
+    try { $da = $script:lese.Wait([Math]::Max(0, $ms)) } catch { $script:zu = $true; return }
+    if (-not $da) { return }
+    $zeile = $script:lese.Result
+    $script:lese = $null
+    if ($zeile -eq $null) { $script:zu = $true; return }
+    if ($zeile.Trim().Length -eq 0) { return }
+    $o = ConvertFrom-Json -InputObject $zeile
+    if ($o.id -ne $null) { $script:antworten[[string]$o.id] = $o }
+}
+
+function Warte([int]$id, [int]$ms) {
+    $t = [Diagnostics.Stopwatch]::StartNew()
+    $k = [string]$id
+    while (-not $script:antworten.ContainsKey($k) -and -not $script:zu -and $t.ElapsedMilliseconds -lt $ms) {
+        Lies ([int][Math]::Min(200, $ms - $t.ElapsedMilliseconds))
+    }
+    if ($script:antworten.ContainsKey($k)) { return $script:antworten[$k] }
+    return $null
+}
+
+function Rufe([string]$werkzeug, $angaben, [int]$sek = 20) {
+    $ms = [int][Math]::Min($sek * 1000, $script:fristMs - $script:uhr.ElapsedMilliseconds)
+    if ($ms -le 0) { throw 'Die Zeit für die Reihe ist um.' }
+    $id = Auftrag 'tools/call' @{ name = $werkzeug; arguments = $angaben }
+    $a = Warte $id $ms
+    if ($a -eq $null) {
+        $script:haengt = $true
+        if ($script:zu) { throw ($werkzeug + ': geisterhand.exe hat sich beendet.') }
+        throw ($werkzeug + ': keine Antwort nach ' + $ms + ' ms.')
+    }
+    $r = @{ Text = ''; Fehler = $true; Bild = $false }
+    if ($a.error -ne $null) { $r.Text = 'MCP-Fehler: ' + $a.error.message; return $r }
+    foreach ($teil in @($a.result.content)) {
+        if ($teil.type -eq 'text') { $r.Text += [string]$teil.text }
+        if ($teil.type -eq 'image') { $r.Bild = ([string]$teil.data).Length -gt 2000 }
+    }
+    $r.Fehler = [bool]$a.result.isError
+    # Den Stopp-Schalter drückt nur der Nutzer. Dann ist auch für die Testreihe Schluss.
+    if ($r.Fehler -and $r.Text -match '\[(Art|Kind): angehalten') { throw 'Der Nutzer hat Geisterhand angehalten.' }
+    return $r
+}
+
+# ---------------------------------------------------------------- Testfenster
+
+function Handle([string]$titel, [int]$sek) {
+    $t = [Diagnostics.Stopwatch]::StartNew()
+    while ($true) {
+        $r = Rufe 'schirm' @{ aktion = 'fenster' }
+        $m = [regex]::Match($r.Text, '(?m)^(0x[0-9A-Fa-f]+) \S+ "' + [regex]::Escape($titel))
+        if ($m.Success) { return $m.Groups[1].Value }
+        if ($t.Elapsed.TotalSeconds -ge $sek) { return '' }
+        Start-Sleep -Milliseconds 250
+    }
+}
+
+function Stand([string]$wort) {
+    $r = Rufe 'lesen' @{ fenster = $script:H; suche = ($wort + ':'); alles = $true }
+    $m = [regex]::Match($r.Text, '"' + [regex]::Escape($wort) + ': ?([^"\r\n]*)"')
+    if ($m.Success) { return $m.Groups[1].Value }
+    return '(nicht gefunden) ' + $r.Text
+}
+
+function WarteStand([string]$wort, [string]$soll) {
+    $t = [Diagnostics.Stopwatch]::StartNew()
+    while ($true) {
+        $ist = Stand $wort
+        if ($ist -eq $soll -or $t.ElapsedMilliseconds -gt 2500) { return $ist }
+        Start-Sleep -Milliseconds 100
+    }
+}
+
+# Der Schritt muss ohne Fehler durchgehen, und das Testfenster muss ihn bemerkt haben.
+function PruefeStand([string]$name, $r, [string]$wort, [string]$soll) {
+    $ist = WarteStand $wort $soll
+    Pruefe $name ((-not $r.Fehler) -and $ist -eq $soll) ($wort + ' ist "' + $ist + '" statt "' + $soll + '"; ' + $r.Text)
+}
+
+function Ziel([string]$name, [string]$typ, $weitere) {
+    $a = @{ fenster = $script:H; name = $name; typ = $typ }
+    if ($weitere -ne $null) { foreach ($k in $weitere.Keys) { $a[$k] = $weitere[$k] } }
+    return $a
+}
+
+function Nummern([string]$knopf) {
+    $r = Rufe 'lesen' @{ fenster = $script:H; suche = $knopf; typ = 'Button'; alles = $true }
+    return @([regex]::Matches($r.Text, '(?m)^\s*(\d+) Button "' + [regex]::Escape($knopf) + '"') | ForEach-Object { [int]$_.Groups[1].Value })
+}
+
+# Drückt eine Nummer und sagt, welche Zeile das Testfenster gemeldet hat: ihr Name, "veraltet" oder "nichts".
+function Druecke([int]$nr, [string]$wort) {
+    $vorher = Stand 'Treffer'
+    $r = Rufe 'druecken' @{ nr = $nr }
+    $t = [Diagnostics.Stopwatch]::StartNew()
+    # Auch nach einer Fehlermeldung kurz nachsehen: Es könnte trotzdem ein Knopf getroffen worden sein.
+    $hoechstens = 2500
+    if ($r.Fehler) { $hoechstens = 300 }
+    $jetzt = $vorher
+    while ($jetzt -eq $vorher -and $t.ElapsedMilliseconds -lt $hoechstens) { Start-Sleep -Milliseconds 100; $jetzt = Stand 'Treffer' }
+    $wer = 'nichts'
+    if ($jetzt -ne $vorher) { $wer = Stand $wort }
+    elseif ($r.Text -match '\[(Art|Kind): nummer_veraltet') { $wer = 'veraltet' }
+    return @{ Wer = $wer; Text = 'getroffen: ' + $wer + '; ' + $r.Text }
+}
+
+# ---------------------------------------------------------------- Abbruch und ping
+
+function PruefeAbbruch([string]$wo, $angaben) {
+    $id = Auftrag 'tools/call' @{ name = 'warten'; arguments = $angaben }
+    $t = [Diagnostics.Stopwatch]::StartNew()
+    while ($t.ElapsedMilliseconds -lt 1000) { Lies 100 }
+    $frueh = $script:antworten.ContainsKey([string]$id)
+    Pruefe ('warten läuft (' + $wo + ')') (-not $frueh) 'warten hat schon vor dem Abbruch geantwortet'
+
+    $t = [Diagnostics.Stopwatch]::StartNew()
+    $p = Warte (Auftrag 'ping' @{}) 5000
+    $ms = $t.ElapsedMilliseconds
+    Pruefe ('ping während warten sofort beantwortet (' + $wo + ')') ($p -ne $null -and $p.error -eq $null -and $ms -lt 500) ('nach ' + $ms + ' ms')
+
+    # Auf den abgebrochenen Auftrag kommt keine Antwort. Wann er zu Ende ist, zeigt der nächste: Aufträge laufen nacheinander.
+    $script:abgebrochen += $id
+    $t = [Diagnostics.Stopwatch]::StartNew()
+    Sende @{ jsonrpc = '2.0'; method = 'notifications/cancelled'; params = @{ requestId = $id; reason = 'Testreihe' } }
+    $n = Warte (Auftrag 'tools/list' @{}) 8000
+    $ms = $t.ElapsedMilliseconds
+    Pruefe ('Abbruch beendet warten in unter 2 s (' + $wo + ')') ($n -ne $null -and $ms -lt 2000) ('nach ' + $ms + ' ms')
+    if ($n -eq $null) { $script:haengt = $true; throw 'Nach dem Abbruch kommt nichts mehr.' }
+
+    $r = Rufe 'warten' @{ fenster = $script:H; suche = 'Zaehlen'; typ = 'Button'; sekunden = 5 }
+    Pruefe ('nächster Auftrag läuft normal (' + $wo + ')') ((-not $r.Fehler) -and $r.Text -match '^Da nach') $r.Text
+}
+
+# ---------------------------------------------------------------- Vorbereitung
+
+# Ein leerer Arbeitsprozess von einer anderen exe mit derselben Version würde sonst die Aufträge annehmen, und die Reihe prüfte altes Programm.
+function BeendeLeerenDienst([string]$v) {
+    $c = New-Object IO.Pipes.NamedPipeClientStream('.', ('geisterhand-schirm-' + $v), [IO.Pipes.PipeDirection]::InOut)
+    try {
+        $c.Connect(300)
+        $b = [Text.Encoding]::UTF8.GetBytes('{"w":"ende","p":{}}' + "`n")
+        $c.Write($b, 0, $b.Length)
+        $c.Flush()
+        Start-Sleep -Milliseconds 800
+    } catch { } finally { $c.Dispose() }
+}
+
+function PruefeGrundlagen {
+    $a = Warte (Auftrag 'initialize' @{ protocolVersion = '2025-06-18'; capabilities = @{}; clientInfo = @{ name = 'testreihe'; version = '1' } }) 20000
+    if ($a -eq $null) { $script:haengt = $true; throw 'initialize: keine Antwort.' }
+    Sende @{ jsonrpc = '2.0'; method = 'notifications/initialized' }
+    $v = [string]$a.result.serverInfo.version
+    if ($script:version -ne '') { Pruefe ('Version ' + $script:version) ($v -eq $script:version) ('gemeldet wird ' + $v) }
+
+    $a = Warte (Auftrag 'tools/list' @{}) 10000
+    $da = @($a.result.tools | ForEach-Object { $_.name })
+    $fehlt = @('fenster', 'lesen', 'druecken', 'schreiben', 'text', 'tabelle', 'tasten', 'klick', 'rollen', 'bild', 'starten', 'schirm', 'warten', 'downloads', 'menue', 'fensteraktion', 'folge' | Where-Object { $da -notcontains $_ })
+    Pruefe 'Werkzeugliste vollständig' ($fehlt.Count -eq 0) ('es fehlen: ' + ($fehlt -join ', '))
+
+    # Liegt dort schon etwas, arbeitet vielleicht gerade jemand damit. Das Aufräumen am Ende würde es schließen.
+    $r = Rufe 'schirm' @{ aktion = 'fenster' }
+    if ($r.Fehler -or $r.Text -match '(?m)^0x') { throw ('Der versteckte Bildschirm ist nicht leer, die Reihe rührt ihn nicht an. ' + $r.Text) }
+    BeendeLeerenDienst $v
+    return $v
+}
+
+function StarteTestfenster([string]$v) {
+    $skript = Join-Path $PSScriptRoot 'testfenster.ps1'
+    if (-not (Test-Path -LiteralPath $skript)) { throw ('Es fehlt ' + $skript) }
+    $script:gestartet = $true
+    $r = Rufe 'schirm' @{
+        aktion = 'start'
+        pfad = (Join-Path $env:SystemRoot 'System32\conhost.exe')
+        argumente = ('--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -File "' + $skript + '"')
+    } 25
+    $script:H = Handle 'GH Testfenster' 20
+    Pruefe 'Testfenster liegt auf dem versteckten Bildschirm' ($script:H -ne '') $r.Text
+    if ($script:H -eq '') { throw 'Ohne Testfenster geht es nicht weiter.' }
+
+    $dienste = @(Get-CimInstance Win32_Process -Filter ("Name='" + (Split-Path $script:exe -Leaf) + "'") |
+        Where-Object { $_.CommandLine -match 'schirmdienst' -and $_.CommandLine -match ([regex]::Escape($v) + '\s*$') } | ForEach-Object { $_.ExecutablePath })
+    Pruefe 'Arbeitsprozess gehört zur geprüften exe' ($dienste -contains $script:exe) ('es läuft: ' + ($dienste -join '; '))
+}
+
+# ---------------------------------------------------------------- Prüfungen
+
+function PruefeElemente {
+    $r = Rufe 'lesen' @{ fenster = $script:H; alles = $true }
+    $fehlt = @('Button "Zaehlen"', 'Edit', 'CheckBox "Kaestchen"', 'ComboBox', 'ListItem "Eintrag 01"', 'TreeItem "Wurzel"', 'Slider', 'MenuItem "Datei"', 'Button "Loeschen"' |
+        Where-Object { -not $r.Text.Contains($_) })
+    Pruefe 'lesen zeigt alle Arten von Elementen' ($fehlt.Count -eq 0) ('es fehlen: ' + ($fehlt -join ', ') + '; ' + $r.Text)
+    Pruefe 'deaktivierter Knopf ist als [aus] zu sehen' ($r.Text -match 'Button "Gesperrter Knopf" \[aus\]') $r.Text
+
+    $r = Rufe 'druecken' (Ziel 'Zaehlen' 'Button' $null)
+    PruefeStand 'Knopf drücken' $r 'Zaehler' '1'
+    $r = Rufe 'klick' (Ziel 'Zaehlen' 'Button' $null)
+    PruefeStand 'Knopf per Klick' $r 'Zaehler' '2'
+    $r = Rufe 'druecken' (Ziel 'Gesperrter Knopf' 'Button' $null)
+    $ist = Stand 'Zaehler'
+    Pruefe 'deaktivierter Knopf wird abgelehnt' ($r.Fehler -and $r.Text -match '\[(Art|Kind): deaktiviert' -and $ist -eq '2') ('Zaehler ' + $ist + '; ' + $r.Text)
+
+    $r = Rufe 'schreiben' (Ziel 'Textfeld' 'Edit' @{ text = 'Grüße, 5 €' })
+    PruefeStand 'Textfeld füllen' $r 'Textinhalt' 'Grüße, 5 €'
+    $r = Rufe 'text' (Ziel 'Textfeld' 'Edit' $null)
+    Pruefe 'Textfeld auslesen' ((-not $r.Fehler) -and $r.Text.StartsWith('Grüße, 5 €')) $r.Text
+    $r = Rufe 'schreiben' (Ziel 'Textfeld' 'Edit' @{ text = '' })
+    $r = Rufe 'tasten' (Ziel 'Textfeld' 'Edit' @{ text = 'getippt' })
+    PruefeStand 'ins Textfeld tippen' $r 'Textinhalt' 'getippt'
+
+    $r = Rufe 'druecken' (Ziel 'Kaestchen' 'CheckBox' $null)
+    PruefeStand 'Kästchen ankreuzen' $r 'Haken' 'an'
+    $r = Rufe 'druecken' (Ziel 'Kaestchen' 'CheckBox' $null)
+    PruefeStand 'Kästchen wieder leeren' $r 'Haken' 'aus'
+
+    # Welcher Weg bei einem Auswahlfeld geht, hängt vom Programm ab. Einer davon muss gehen.
+    $r = Rufe 'schreiben' (Ziel 'Auswahlfeld' 'ComboBox' @{ text = 'Gruen' })
+    $weg = 'schreiben'
+    $wege = $r.Text
+    if ((WarteStand 'Gewaehlt' 'Gruen') -ne 'Gruen') {
+        $weg = 'aufklappen und wählen'
+        $r = Rufe 'folge' @{ schritte = @((@{ werkzeug = 'druecken' } + (Ziel 'Auswahlfeld' 'ComboBox' @{ aktion = 'aufklappen' })), (@{ werkzeug = 'druecken' } + (Ziel 'Gruen' 'ListItem' @{ aktion = 'waehlen' }))) }
+        $wege += ' | ' + $r.Text
+    }
+    if ((WarteStand 'Gewaehlt' 'Gruen') -ne 'Gruen') {
+        $weg = 'Pfeiltaste'
+        $r = Rufe 'tasten' (Ziel 'Auswahlfeld' 'ComboBox' @{ taste = 'runter' })
+        $wege += ' | ' + $r.Text
+    }
+    $ist = WarteStand 'Gewaehlt' 'Gruen'
+    Pruefe ('Auswahlfeld stellen (' + $weg + ')') ($ist -eq 'Gruen') ('Gewaehlt ist ' + $ist + '; ' + $wege)
+
+    $r = Rufe 'druecken' (Ziel 'Eintrag 03' 'ListItem' @{ aktion = 'waehlen' })
+    PruefeStand 'Listeneintrag wählen' $r 'Listenwahl' 'Eintrag 03'
+    $r = Rufe 'rollen' (Ziel 'Eintrag 03' 'ListItem' @{ richtung = 'runter' })
+    Pruefe 'Liste rollen' ((-not $r.Fehler) -and $r.Text -match '^Gerollt') $r.Text
+
+    $r = Rufe 'druecken' (Ziel 'Wurzel' 'TreeItem' @{ aktion = 'aufklappen' })
+    $l = Rufe 'lesen' @{ fenster = $script:H; typ = 'TreeItem'; alles = $true }
+    Pruefe 'Baum aufklappen' ((-not $r.Fehler) -and $l.Text -match 'TreeItem "Wurzel".*\[offen\]') ($r.Text + '; ' + $l.Text)
+    $r = Rufe 'druecken' (Ziel 'Blatt 2' 'TreeItem' @{ aktion = 'waehlen' })
+    PruefeStand 'Blatt im Baum wählen' $r 'Baumwahl' 'Blatt 2'
+
+    $r = Rufe 'schreiben' (Ziel 'Regler' 'Slider' @{ text = '70' })
+    PruefeStand 'Regler stellen' $r 'Reglerstand' '70'
+
+    $r = Rufe 'bild' @{ fenster = $script:H }
+    Pruefe 'Bild vom Fenster' ((-not $r.Fehler) -and $r.Bild) $r.Text
+}
+
+function PruefePasswort {
+    $r = Rufe 'lesen' @{ fenster = $script:H; alles = $true }
+    Pruefe 'Passwort ist beim Lesen verdeckt' ($r.Text.Contains('=‹Passwort›') -and -not $r.Text.Contains('streng-geheim')) $r.Text
+    $r = Rufe 'text' (Ziel 'Kennwort' 'Edit' $null)
+    Pruefe 'text gibt das Passwort nicht heraus' ($r.Text.Contains('Passwort') -and -not $r.Text.Contains('streng-geheim')) $r.Text
+    $r = Rufe 'schreiben' (Ziel 'Kennwort' 'Edit' @{ text = 'x' })
+    Pruefe 'schreiben ins Passwortfeld gesperrt' ($r.Fehler -and $r.Text -match '\[(Art|Kind): nur_nutzer') $r.Text
+    $r = Rufe 'tasten' (Ziel 'Kennwort' 'Edit' @{ text = 'x' })
+    Pruefe 'tasten ins Passwortfeld gesperrt' ($r.Fehler -and $r.Text -match '\[(Art|Kind): nur_nutzer') $r.Text
+    # Steht die Schreibmarke im Passwortfeld, gehen auch Tastenkürzel nicht hinein, die schreiben (umschalt+a) oder einfügen (strg+v).
+    [void](Rufe 'klick' (Ziel 'Kennwort' 'Edit' $null))
+    Start-Sleep -Milliseconds 250
+    $r = Rufe 'tasten' @{ fenster = $script:H; taste = 'umschalt+a' }
+    Pruefe 'schreibende Tastenkürzel gehen nicht ins Passwortfeld' ($r.Fehler -and $r.Text -match 'Passwortfeld') $r.Text
+    $r = Rufe 'tasten' @{ fenster = $script:H; taste = 'strg+v' }
+    Pruefe 'einfügen geht nicht ins Passwortfeld' ($r.Fehler -and $r.Text -match 'Passwortfeld') $r.Text
+    [void](Rufe 'klick' (Ziel 'Textfeld' 'Edit' $null))
+    Start-Sleep -Milliseconds 300
+    $ist = Stand 'Passwortlaenge'
+    Pruefe 'Passwortfeld ist unverändert' ($ist -eq '13') ('Passwortlaenge ' + $ist)
+}
+
+function PruefeMenues {
+    $r = Rufe 'menue' @{ fenster = $script:H }
+    Pruefe 'Menüleiste lesen' ((-not $r.Fehler) -and $r.Text -match 'Speichern' -and $r.Text -match 'Drucken \[aus\]' -and $r.Text -match 'Gross') $r.Text
+    $r = Rufe 'menue' @{ fenster = $script:H; waehlen = 'Datei > Speichern' }
+    PruefeStand 'Menüpunkt wählen' $r 'Menuewahl' 'Speichern'
+    $r = Rufe 'menue' @{ fenster = $script:H; waehlen = 'Ansicht > Zoom > Gross' }
+    PruefeStand 'Menüpunkt im Untermenü wählen' $r 'Menuewahl' 'Gross'
+    $r = Rufe 'menue' @{ fenster = $script:H; waehlen = 'Datei > Drucken' }
+    Pruefe 'deaktivierter Menüpunkt wird abgelehnt' ($r.Fehler -and $r.Text -match '\[(Art|Kind): deaktiviert') $r.Text
+
+    $k = Rufe 'klick' (Ziel 'Rechtsklickfeld' 'Text' @{ rechts = $true })
+    $t = [Diagnostics.Stopwatch]::StartNew()
+    do { Start-Sleep -Milliseconds 150; $r = Rufe 'menue' @{ fenster = $script:H } } while ($r.Text -notmatch 'Offenes Aufklappmen' -and $t.ElapsedMilliseconds -lt 2500)
+    $offen = $r.Text -match 'Offenes Aufklappmen'
+    Pruefe 'Rechtsklick-Menü geht auf' ($offen -and $r.Text -match 'Einfuegen') ($k.Text + '; ' + $r.Text)
+    if ($offen) {
+        $r = Rufe 'menue' @{ fenster = $script:H; waehlen = 'Einfuegen' }
+        PruefeStand 'Eintrag im Rechtsklick-Menü wählen' $r 'Kontextwahl' 'Einfuegen'
+        # Bliebe das Menü offen, liefen alle weiteren Schritte ins Leere.
+        $r = Rufe 'menue' @{ fenster = $script:H }
+        if ($r.Text -match 'Offenes Aufklappmen') { [void](Rufe 'tasten' @{ fenster = $script:H; taste = 'esc' }) }
+    }
+}
+
+function PruefeDanach {
+    $r = Rufe 'druecken' (Ziel 'Dialog oeffnen' 'Button' $null)
+    Pruefe 'Danach: meldet das neue Fenster' ($r.Text -match 'Danach: .*neues Fenster 0x[0-9A-F]+ \S+ "GH Dialog') $r.Text
+    $d = Handle 'GH Dialog' 3
+    Pruefe 'Dialog ist da' ($d -ne '') $r.Text
+    if ($d -ne '') {
+        $r = Rufe 'druecken' @{ fenster = $d; name = 'Dialog schliessen'; typ = 'Button' }
+        Pruefe 'Danach: meldet das geschlossene Fenster' ($r.Text -match 'Danach: .*das Fenster ist zu') $r.Text
+    }
+    $r = Rufe 'druecken' (Ziel 'Titel aendern' 'Button' $null)
+    Pruefe 'Danach: meldet den neuen Titel' ($r.Text -match 'Danach: .*Titel jetzt "GH Testfenster 2"') $r.Text
+}
+
+function PruefeNummern {
+    $n = @(Nummern 'Loeschen')
+    Pruefe 'fünf gleichnamige Knöpfe gelesen' ($n.Count -eq 5) ('gefunden: ' + $n.Count)
+    if ($n.Count -eq 5) {
+        $e = Druecke $n[2] 'Letzte Zeile'
+        Pruefe 'Nummer trifft ihre Zeile (C)' ($e.Wer -eq 'Zeile C') $e.Text
+        $r = Rufe 'druecken' (Ziel 'Zeile einfuegen' 'Button' $null)
+        $neu = @(Nummern 'Loeschen')
+        Pruefe 'neue Zeile ist da' ($neu.Count -eq 6) ('Knöpfe: ' + $neu.Count + '; ' + $r.Text)
+        foreach ($i in 0, 2, 4) {
+            $soll = 'Zeile ' + 'ABCDE'[$i]
+            $e = Druecke $n[$i] 'Letzte Zeile'
+            Pruefe ('nach dem Einfügen trifft die alte Nummer weiter ' + $soll) ($e.Wer -eq $soll) $e.Text
+        }
+        $l = Rufe 'lesen' @{ fenster = $script:H; suche = 'Zeile C'; typ = 'Text'; alles = $true }
+        $m = [regex]::Match($l.Text, '(?m)^\s*(\d+) Text "Zeile C"')
+        $r = Rufe 'druecken' (Ziel 'Zeile C entfernen' 'Button' $null)
+        Start-Sleep -Milliseconds 300
+        $e = Druecke $n[2] 'Letzte Zeile'
+        Pruefe 'Knopf einer gelöschten Zeile wird als nummer_veraltet gemeldet' ($e.Wer -eq 'veraltet') $e.Text
+        if ($m.Success) { $r = Rufe 'text' @{ nr = [int]$m.Groups[1].Value } } else { $r = $l }
+        Pruefe 'gelöschtes einmaliges Element wird als nummer_veraltet gemeldet' ($m.Success -and $r.Fehler -and $r.Text -match '\[(Art|Kind): nummer_veraltet') $r.Text
+    }
+
+    # Liste ohne Namen, wie in vielen Webseiten: Hier hilft nur die Zeile selbst beim Wiederfinden.
+    $n = @(Nummern 'Weg')
+    Pruefe 'drei Knöpfe in der Liste ohne Namen gelesen' ($n.Count -eq 3) ('gefunden: ' + $n.Count)
+    if ($n.Count -eq 3) {
+        [void](Rufe 'druecken' (Ziel 'Posten einfuegen' 'Button' $null))
+        Start-Sleep -Milliseconds 300
+        $e = Druecke $n[1] 'Letzter Posten'
+        Pruefe 'Liste ohne Namen: nach dem Einfügen nie eine falsche Zeile' ($e.Wer -eq 'Posten 2' -or $e.Wer -eq 'veraltet') $e.Text
+        Pruefe 'Liste ohne Namen: alte Nummer trifft weiter dieselbe Zeile' ($e.Wer -eq 'Posten 2') $e.Text
+        # Bleibt von mehreren gleichen Knöpfen nur einer übrig, ist er trotzdem nicht der gemeinte.
+        $n = @(Nummern 'Weg')
+        [void](Rufe 'druecken' (Ziel 'Nur Posten 3 lassen' 'Button' $null))
+        Start-Sleep -Milliseconds 300
+        $e = Druecke $n[1] 'Letzter Posten'
+        Pruefe 'alte Nummer trifft nicht den letzten übrig gebliebenen Knopf' ($e.Wer -eq 'veraltet') $e.Text
+    }
+}
+
+function PruefeSeite {
+    $seite = ([Uri](Join-Path $PSScriptRoot 'lang.html')).AbsoluteUri
+    $r = Rufe 'schirm' @{ aktion = 'edge'; url = $seite } 35
+    $w = ''
+    if (-not $r.Fehler) { $w = Handle 'GH Lange Seite' 12 }
+    Pruefe 'lange Seite geht in Edge auf' ($w -ne '') $r.Text
+    if ($w -eq '') { return }
+
+    $t = [Diagnostics.Stopwatch]::StartNew()
+    do { $r = Rufe 'lesen' @{ fenster = $w } 25; $fertig = $r.Text -match 'Kapitel 8'; if (-not $fertig) { Start-Sleep -Milliseconds 400 } } while (-not $fertig -and $t.Elapsed.TotalSeconds -lt 8)
+    $u = $r.Text
+    Pruefe 'lange Seite kommt als Übersicht' ($u -match 'Übersicht einer langen Seite' -and $u -notmatch 'Absatz \d') $u
+    $k = [regex]::Matches($u, '"Kapitel \d" \(Überschrift\)').Count
+    $v = [regex]::Matches($u, 'Hyperlink "Verweis \d"').Count
+    Pruefe 'Übersicht enthält alle Überschriften und Links' ($k -eq 8 -and $v -eq 8) ('Überschriften ' + $k + ', Links ' + $v + '; ' + $u)
+    $fehlt = @('Edit "Vorname"', 'CheckBox "Zustimmen"', 'ComboBox "Farbe"', 'Button "Absenden"' | Where-Object { -not $u.Contains($_) })
+    Pruefe 'Übersicht enthält alle Felder' ($fehlt.Count -eq 0) ('es fehlen: ' + ($fehlt -join ', '))
+
+    $r = Rufe 'lesen' @{ fenster = $w; max = 250 } 25
+    $fehlt = @(1..152 | Where-Object { -not $r.Text.Contains('"Absatz ' + $_.ToString('000')) })
+    Pruefe 'mit max=250 kommt die Seite vollständig' ($fehlt.Count -eq 0 -and $r.Text -notmatch 'weitere Zeilen') ('es fehlen ' + $fehlt.Count + ' Absätze: ' + ($fehlt -join ','))
+
+    # Felder in Webseiten werden getippt: erst in ein leeres Feld, dann über den alten Inhalt hinweg.
+    $r = Rufe 'schreiben' @{ fenster = $w; name = 'Vorname'; typ = 'Edit'; text = 'Erika' }
+    $t = Rufe 'text' @{ fenster = $w; name = 'Vorname'; typ = 'Edit' }
+    Pruefe 'Webseite: Feld füllen' ((-not $r.Fehler) -and $t.Text -eq 'Erika') ($r.Text + ' | ' + $t.Text)
+    $r = Rufe 'schreiben' @{ fenster = $w; name = 'Vorname'; typ = 'Edit'; text = 'Jürgen Groß, 5 €' }
+    $t = Rufe 'text' @{ fenster = $w; name = 'Vorname'; typ = 'Edit' }
+    Pruefe 'Webseite: Feld überschreiben, mit Umlauten' ((-not $r.Fehler) -and $t.Text -eq 'Jürgen Groß, 5 €') ($r.Text + ' | ' + $t.Text)
+    $r = Rufe 'schreiben' @{ fenster = $w; name = 'Ort'; typ = 'Edit'; text = 'Köln'; erwarte = 'Köln' }
+    $t = Rufe 'text' @{ fenster = $w; name = 'Vorname'; typ = 'Edit' }
+    Pruefe 'Webseite: zweites Feld füllen lässt das erste, wie es ist' ((-not $r.Fehler) -and $r.Text -match 'Erwartung erfüllt' -and $t.Text -eq 'Jürgen Groß, 5 €') ($r.Text + ' | ' + $t.Text)
+    $r = Rufe 'druecken' @{ fenster = $w; name = 'Zustimmen'; typ = 'CheckBox' }
+    Pruefe 'Webseite: Kästchen ankreuzen meldet die Änderung' ((-not $r.Fehler) -and $r.Text -match 'Im Fenster geändert' -and $r.Text -match '(?m)^~ \d+ CheckBox "Zustimmen" \[x\]') $r.Text
+}
+
+# ---------------------------------------------------------------- Festigkeit
+
+function PruefeFestigkeit {
+    # Kaputte Nachrichten dürfen den Anschluss nicht stören.
+    foreach ($roh in '[]', '5', 'kein json {{', '') {
+        $b = [Text.Encoding]::UTF8.GetBytes($roh + "`n")
+        $s = $script:mcp.StandardInput.BaseStream
+        $s.Write($b, 0, $b.Length)
+        $s.Flush()
+    }
+    $p = Warte (Auftrag 'ping' @{}) 5000
+    Pruefe 'übersteht kaputte Nachrichten' ($p -ne $null -and $p.error -eq $null) 'keine Antwort auf ping'
+    $a = Warte (Auftrag 'quatsch' @{}) 5000
+    Pruefe 'unbekannte Methode wird als Fehler gemeldet' ($a -ne $null -and $a.error -ne $null -and $a.error.code -eq -32601) ''
+    $r = Rufe 'gibtsnicht' @{}
+    Pruefe 'unbekanntes Werkzeug wird abgelehnt' $r.Fehler $r.Text
+    $r = Rufe 'lesen' @{ fenster = '0xZZ' }
+    Pruefe 'falsches Fenster ist ein Fehler, die Hilfszeile steht am Ende' ($r.Fehler -and $r.Text.TrimEnd() -match '(?s)\n\[(Art|Kind): [^\n]*\]$') $r.Text
+    $r = Rufe 'druecken' @{ nr = 999999 }
+    Pruefe 'falsche Nummer ist ein Fehler' $r.Fehler $r.Text
+    $r = Rufe 'schirm' @{ aktion = 'start'; pfad = 'C:\gibt\es\nicht-4711.exe' }
+    Pruefe 'fehlendes Programm wird als datei_fehlt gemeldet' ($r.Fehler -and $r.Text -match '\[(Art|Kind): datei_fehlt') $r.Text
+    $r = Rufe 'klick' (Ziel 'Zaehlen' 'Button' @{ right = $true })
+    Pruefe 'unbekannte Angabe wird abgelehnt statt übergangen' ($r.Fehler -and $r.Text -match '\[(Art|Kind): falsche_angabe') $r.Text
+    # Geisterhands eigenes Fenster liest und bedient nur der Nutzer. Nur lesen: So ändert die Prüfung dort nichts, falls es doch ginge.
+    $f = Rufe 'fenster' @{ filter = 'geisterhand' }
+    $m = [regex]::Match($f.Text, '(?mi)^(0x[0-9A-F]+) geisterhand "Geisterhand')
+    if ($m.Success) {
+        $r = Rufe 'lesen' @{ fenster = $m.Groups[1].Value }
+        Pruefe 'Geisterhands eigenes Fenster bleibt tabu' ($r.Fehler -and $r.Text -match '\[(Art|Kind): gesperrt') $r.Text
+    }
+}
+
+# ---------------------------------------------------------------- Neu ab 0.14
+
+function PruefeTabelle {
+    $r = Rufe 'lesen' @{ fenster = $script:H }
+    $m = [regex]::Match($r.Text, '(?m)^\s*\d+ \S+ "Tabelle" \[Tabelle: (\d+) Zeilen, (\d+) Spalten; Inhalt mit tabelle nr=\d+\]')
+    Pruefe 'lesen zeigt die große Tabelle als eine Zeile' ($m.Success -and $m.Groups[1].Value -eq '20' -and $m.Groups[2].Value -eq '3' -and $r.Text -notmatch 'Datei 07') $r.Text
+    $r = Rufe 'tabelle' @{ fenster = $script:H; name = 'Tabelle' }
+    Pruefe 'tabelle liefert Kopfzeile und Zeilen' ((-not $r.Fehler) -and $r.Text -match '20 Zeilen, 3 Spalten' -and $r.Text -match 'Nr \| Name \| Groesse \| Datum' -and $r.Text -match '(?m)^\d+ \| Datei 01 \| 10 KB \| 2026-01-01') $r.Text
+    $r = Rufe 'tabelle' @{ fenster = $script:H; name = 'Tabelle'; ab = 11; max = 5 }
+    Pruefe 'tabelle liest ab einer Zeile weiter' ((-not $r.Fehler) -and $r.Text -match 'gezeigt 11 bis 15' -and $r.Text -match 'Datei 11' -and $r.Text -match 'Datei 15' -and $r.Text -notmatch 'Datei 16' -and $r.Text -notmatch 'Datei 10' -and $r.Text -match 'ab=16') $r.Text
+    # Die Nummer vorn gehört zur Zeile: Damit lässt sie sich wählen.
+    $z = [regex]::Match($r.Text, '(?m)^(\d+) \| Datei 12 ')
+    if ($z.Success) {
+        $d = Rufe 'druecken' @{ nr = [int]$z.Groups[1].Value; aktion = 'waehlen' }
+        PruefeStand 'Zeile der Tabelle über ihre Nummer wählen' $d 'Tabellenwahl' 'Datei 12'
+    }
+    else { Pruefe 'Zeile der Tabelle über ihre Nummer wählen' $false $r.Text }
+    $r = Rufe 'tabelle' (Ziel 'Zaehlen' 'Button' $null)
+    Pruefe 'tabelle ohne Tabelle ist ein Fehler' $r.Fehler $r.Text
+}
+
+function PruefeAenderungen {
+    # Erst das ganze Fenster lesen: Ab da meldet jeder Schritt, was sich geändert hat.
+    [void](Rufe 'lesen' @{ fenster = $script:H })
+    $soll = [string]([int](Stand 'Zaehler') + 1)
+    $r = Rufe 'druecken' (Ziel 'Zaehlen' 'Button' $null)
+    Pruefe 'nach dem Schritt kommt, was sich geändert hat' ((-not $r.Fehler) -and $r.Text -match 'Im Fenster geändert seit dem letzten Lesen \(1 anders\)' -and $r.Text -match ('(?m)^~ \d+ Text "Zaehler: ' + $soll + '" \(vorher ')) $r.Text
+    $n = Rufe 'lesen' @{ fenster = $script:H; geaendert = $true }
+    Pruefe 'lesen geaendert meldet danach nichts mehr' ((-not $n.Fehler) -and $n.Text -match 'Seit dem letzten Lesen hat sich nichts geändert') $n.Text
+    # Eine Wirkung, die erst nach anderthalb Sekunden kommt, steht nicht in der Antwort des Schritts, aber im nächsten lesen geaendert.
+    $r = Rufe 'druecken' (Ziel 'Spaeter aendern' 'Button' $null)
+    Pruefe 'ohne sichtbare Wirkung steht das in der Antwort' ((-not $r.Fehler) -and $r.Text -match 'Im Fenster hat sich nichts Lesbares geändert') $r.Text
+    Start-Sleep -Milliseconds 1900
+    $n = Rufe 'lesen' @{ fenster = $script:H; geaendert = $true }
+    Pruefe 'lesen geaendert zeigt die späte Änderung' ((-not $n.Fehler) -and $n.Text -match 'Seit dem letzten Lesen geändert' -and $n.Text -match '(?m)^[~+] \d+ Text "Spaet: da"') $n.Text
+    $r = Rufe 'lesen' @{ fenster = $script:H; geaendert = $true; suche = 'x' }
+    Pruefe 'geaendert zusammen mit suche wird abgelehnt' ($r.Fehler -and $r.Text -match '\[(Art|Kind): falsche_angabe') $r.Text
+}
+
+function PruefeErwartung {
+    $r = Rufe 'druecken' (Ziel 'Kaestchen' 'CheckBox' @{ erwarte = 'Haken: an' })
+    Pruefe 'erwarte: erfüllt' ((-not $r.Fehler) -and $r.Text -match 'Erwartung erfüllt: "Haken: an" ist da') $r.Text
+    $r = Rufe 'druecken' (Ziel 'Kaestchen' 'CheckBox' @{ erwarte = '!Haken: an' })
+    Pruefe 'erwarte mit !: erfüllt, wenn der Text verschwindet' ((-not $r.Fehler) -and $r.Text -match 'Erwartung erfüllt: "Haken: an" ist weg') $r.Text
+    $vor = [int](Stand 'Zaehler')
+    $r = Rufe 'druecken' (Ziel 'Zaehlen' 'Button' @{ erwarte = 'GH gibt es nicht 4711'; erwartezeit = 1 })
+    $ist = WarteStand 'Zaehler' ([string]($vor + 1))
+    Pruefe 'erwarte: bleibt es aus, ist das ein Fehler, und der Schritt gilt als ausgeführt' ($r.Fehler -and $r.Text.StartsWith('Erwartung nicht erfüllt:') -and $r.Text -match '\[(Art|Kind): erwartung_offen' -and $r.Text -match '(Angekommen: ja|Arrived: yes)' -and $ist -eq [string]($vor + 1)) ('Zaehler ' + $ist + '; ' + $r.Text)
+    $r = Rufe 'druecken' (Ziel 'Zaehlen' 'Button' @{ erwarte = 'Zaehler' })
+    Pruefe 'erwarte: stand der Text schon da, sagt die Antwort das' ((-not $r.Fehler) -and $r.Text -match 'stand schon vor dem Schritt da') $r.Text
+    $vor = [int](WarteStand 'Zaehler' ([string]($vor + 2)))
+    $r = Rufe 'folge' @{ schritte = @((@{ werkzeug = 'druecken'; erwarte = 'GH gibt es nicht 4711'; erwartezeit = 1 } + (Ziel 'Zaehlen' 'Button' $null)), (@{ werkzeug = 'druecken' } + (Ziel 'Zaehlen' 'Button' $null))) }
+    Start-Sleep -Milliseconds 300
+    $ist = Stand 'Zaehler'
+    Pruefe 'folge bricht ab, wenn das Erwartete ausbleibt, und nennt den Schritt als ausgeführt' ($r.Fehler -and $r.Text -match 'Abgebrochen nach Schritt 1 von 2\. Schritt 1 ist ausgeführt' -and $ist -eq [string]($vor + 1)) ('Zaehler ' + $ist + '; ' + $r.Text)
+    $r = Rufe 'folge' @{ schritte = @((@{ werkzeug = 'druecken' } + (Ziel 'Zaehlen' 'Button' $null)), (@{ werkzeug = 'druecken' } + (Ziel 'GH gibt es nicht 4711' 'Button' $null)), (@{ werkzeug = 'druecken' } + (Ziel 'Zaehlen' 'Button' $null))) } 30
+    Start-Sleep -Milliseconds 300
+    $ist2 = Stand 'Zaehler'
+    Pruefe 'folge bricht beim Fehler ab und nennt die erledigten Schritte' ($r.Fehler -and $r.Text -match 'Abgebrochen bei Schritt 2 von 3\. Schritt 1 ist schon ausgeführt' -and $ist2 -eq [string]([int]$ist + 1)) ('Zaehler ' + $ist2 + '; ' + $r.Text)
+}
+
+function PruefeLeerlauf {
+    [void](Rufe 'druecken' (Ziel 'Still zeigen' 'Button' $null))
+    $vor = [int](WarteStand 'Still' '0')
+    $texte = @()
+    foreach ($i in 1..4) { $r = Rufe 'druecken' (Ziel 'Stiller Knopf' 'Button' $null); $texte += $r.Text }
+    Pruefe 'Leerlauf: die ersten beiden Male ohne Warnung' ($texte[0] -match 'nichts Lesbares geändert' -and $texte[0] -notmatch 'Leerlauf' -and $texte[1] -notmatch 'Leerlauf') ($texte[0] + ' | ' + $texte[1])
+    Pruefe 'Leerlauf: Warnung ab dem dritten Mal' ($texte[2] -match 'Leerlauf: Genau dieser Schritt hat jetzt 3-mal' -and $texte[3] -match 'jetzt 4-mal') ($texte[2] + ' | ' + $texte[3])
+    $r = Rufe 'druecken' (Ziel 'Stiller Knopf' 'Button' $null)
+    Pruefe 'Leerlauf: der fünfte gleiche Schritt wird nicht mehr ausgeführt' ($r.Fehler -and $r.Text -match '\[(Art|Kind): leerlauf') $r.Text
+    [void](Rufe 'druecken' (Ziel 'Still zeigen' 'Button' $null))
+    $ist = WarteStand 'Still' ([string]($vor + 4))
+    Pruefe 'Leerlauf: ausgeführt wurden genau vier Schritte' ($ist -eq [string]($vor + 4)) ('Still ist ' + $ist)
+}
+
+function PruefeRollenTasten {
+    $r = Rufe 'rollen' (Ziel 'Eintrag 03' 'ListItem' @{ richtung = 'runter'; menge = 9 })
+    $r2 = Rufe 'rollen' (Ziel 'Eintrag 03' 'ListItem' @{ richtung = 'runter' })
+    Pruefe 'rollen meldet, wenn die Ansicht schon am Ende steht' ((-not $r2.Fehler) -and $r2.Text -match '^Nicht gerollt \(runter\): Die Ansicht steht schon am Ende') ($r.Text + ' | ' + $r2.Text)
+    $r = Rufe 'rollen' (Ziel 'Eintrag 03' 'ListItem' @{ richtung = 'hoch'; menge = 9 })
+    Pruefe 'rollen mit menge rollt mehrere Seiten' ((-not $r.Fehler) -and $r.Text -match '^Gerollt \(hoch\), Stand 0 %') $r.Text
+    $r = Rufe 'rollen' @{ fenster = $script:H; name = 'Tabelle'; richtung = 'rechts' }
+    Pruefe 'rollen nach rechts' ((-not $r.Fehler) -and $r.Text -match '^Gerollt \(rechts\)') $r.Text
+    $r = Rufe 'rollen' @{ fenster = $script:H; name = 'Radfeld'; richtung = 'runter'; menge = 2 }
+    $ist = WarteStand 'Rad' '-6'
+    Pruefe 'rollen dreht das Mausrad, wo es keine Rollfunktion gibt' ((-not $r.Fehler) -and $r.Text -match '^Mausrad gedreht \(runter, 6 Rasten\)' -and $ist -eq '-6') ('Rad ist ' + $ist + '; ' + $r.Text)
+    $r = Rufe 'rollen' @{ fenster = $script:H; richtung = 'runter' }
+    Pruefe 'rollen nur mit Fenster nimmt die größte rollbare Fläche' ((-not $r.Fehler) -and $r.Text -match '^(Gerollt|Nicht gerollt) \(runter\)') $r.Text
+    [void](Rufe 'druecken' (Ziel 'Eintrag 03' 'ListItem' @{ aktion = 'waehlen' }))
+    $r = Rufe 'tasten' @{ fenster = $script:H; name = 'Liste'; typ = 'List'; taste = 'runter'; dauer = 600 }
+    Start-Sleep -Milliseconds 250
+    $ist = Stand 'Listenwahl'
+    $nr = 0
+    if ($ist -match 'Eintrag (\d+)') { $nr = [int]$Matches[1] }
+    Pruefe 'tasten mit dauer hält die Taste gedrückt' ((-not $r.Fehler) -and $r.Text -match 'gehalten' -and $nr -ge 6) ('Listenwahl ' + $ist + '; ' + $r.Text)
+    $r = Rufe 'tasten' @{ fenster = $script:H; name = 'Liste'; typ = 'List'; taste = 'runter runter'; dauer = 300 }
+    Pruefe 'tasten mit dauer nimmt nur eine einzelne Taste' ($r.Fehler -and $r.Text -match '\[(Art|Kind): falsche_angabe') $r.Text
+}
+
+function PruefeSchutz {
+    # Sieht aus wie ein Zugangsschlüssel und wie eine Kartennummer, ist aber keins von beiden (Prüfnummer der Kartennetze).
+    # Zusammengesetzt, damit beides so in keiner Datei steht.
+    $geheim = 'gh' + 'p_' + ('Ab3' * 12)
+    $karte = '4111 1111 ' + '1111 1111'
+    [void](Rufe 'schreiben' (Ziel 'Textfeld' 'Edit' @{ text = ('Token ' + $geheim + ' Karte ' + $karte + ' Nummer 1234 5678 9012 3456') }))
+    $r = Rufe 'text' (Ziel 'Textfeld' 'Edit' $null)
+    Pruefe 'Zugangsschlüssel werden geschwärzt' ((-not $r.Fehler) -and $r.Text -match 'Zugangsschlüssel geschwärzt' -and -not $r.Text.Contains($geheim)) $r.Text
+    Pruefe 'Kartennummern werden geschwärzt, andere Ziffernfolgen nicht' ($r.Text -match 'Kartennummer geschwärzt' -and -not $r.Text.Contains($karte) -and $r.Text.Contains('1234 5678 9012 3456')) $r.Text
+    $l = Rufe 'lesen' @{ fenster = $script:H; suche = 'Token'; alles = $true }
+    Pruefe 'auch lesen zeigt Schlüssel und Kartennummer nicht' ((-not $l.Fehler) -and $l.Text -match 'geschwärzt' -and -not $l.Text.Contains($geheim) -and -not $l.Text.Contains($karte)) $l.Text
+    # Anmelde-Kopfzeilen werden geschwärzt, gewöhnliche Wörter mit ähnlichem Anfang nicht.
+    $kopf = 'Authorization: Bearer ' + ('abc123def456' * 3)
+    [void](Rufe 'schreiben' (Ziel 'Textfeld' 'Edit' @{ text = $kopf }))
+    $r = Rufe 'text' (Ziel 'Textfeld' 'Edit' $null)
+    Pruefe 'Anmelde-Kopfzeilen werden geschwärzt' ((-not $r.Fehler) -and $r.Text -match 'Bearer ‹Zugangsschlüssel geschwärzt›' -and -not $r.Text.Contains('abc123def456')) $r.Text
+    $harmlos = 'sk-spinner-fading-circle-container Basic Donaudampfschifffahrtsgesellschaften 2026-12-25 12345678'
+    [void](Rufe 'schreiben' (Ziel 'Textfeld' 'Edit' @{ text = $harmlos }))
+    $r = Rufe 'text' (Ziel 'Textfeld' 'Edit' $null)
+    Pruefe 'gewöhnlicher Text wird nicht geschwärzt' ((-not $r.Fehler) -and $r.Text.Contains($harmlos)) $r.Text
+    # Hinter einer Kartennummer stehen oft Ablaufdatum oder Prüfnummer. Auch dann wird sie geschwärzt, ebenso mit geschützten Leerzeichen.
+    $fest = $karte.Replace(' ', [string][char]0xA0)
+    $eng = $karte.Replace(' ', '')
+    [void](Rufe 'schreiben' (Ziel 'Textfeld' 'Edit' @{ text = ('A ' + $karte + ' 12/27 B ' + $fest + ' 123 C Nr.' + $eng + ' D') }))
+    $r = Rufe 'text' (Ziel 'Textfeld' 'Edit' $null)
+    $zahl = ([regex]::Matches($r.Text, 'Kartennummer geschwärzt')).Count
+    Pruefe 'Kartennummern werden auch mit Ablaufdatum, Prüfnummer und geschützten Leerzeichen geschwärzt' ((-not $r.Fehler) -and $zahl -eq 3 -and $r.Text -notmatch '4111' -and $r.Text.Contains('12/27') -and $r.Text.Contains(' 123 C')) $r.Text
+    # Kontonummern, Telefonnummern und Artikelnummern sind keine Kartennummern.
+    $andere = 'IBAN DE12 ' + $karte + ' 00 Telefon +49 151 23456789 Artikel 4006381333931 Alt 4222222222222'
+    [void](Rufe 'schreiben' (Ziel 'Textfeld' 'Edit' @{ text = $andere }))
+    $r = Rufe 'text' (Ziel 'Textfeld' 'Edit' $null)
+    Pruefe 'Kontonummern, Telefonnummern und Artikelnummern bleiben lesbar' ((-not $r.Fehler) -and $r.Text.Contains($andere)) $r.Text
+    # Endet das gelesene Stück mitten in einer Kartennummer, kommt auch ihr Anfang nicht zurück (davor wird ein langer Schlüssel geschwärzt).
+    $lang = '-----BEGIN PRIVATE KEY----- ' + ('A1b2' * 100) + ' -----END PRIVATE KEY----- Mitte ' + $karte
+    [void](Rufe 'schreiben' (Ziel 'Textfeld' 'Edit' @{ text = $lang }))
+    $r = Rufe 'text' (Ziel 'Textfeld' 'Edit' @{ max = ($lang.Length - 201) })
+    Pruefe 'ein angeschnittenes Ende gibt keine halbe Kartennummer preis' ((-not $r.Fehler) -and $r.Text -match 'Zugangsschlüssel geschwärzt' -and $r.Text -match 'Mitte' -and $r.Text -notmatch '4111') $r.Text
+    [void](Rufe 'schreiben' (Ziel 'Textfeld' 'Edit' @{ text = '' }))
+
+    # Grundschutz: Die Passwort-Seiten der Browser und Passwort-Manager werden gar nicht erst geöffnet.
+    $r = Rufe 'schirm' @{ aktion = 'edge'; url = 'chrome://password-manager/passwords' }
+    Pruefe 'Grundschutz: die Passwort-Seite des Browsers wird nicht geöffnet' ($r.Fehler -and $r.Text -match 'Grundschutz' -and $r.Text -match '\[(Art|Kind): gesperrt') $r.Text
+    $r = Rufe 'schirm' @{ aktion = 'start'; pfad = 'C:\Program Files\KeePass Password Safe 2\KeePass.exe' }
+    Pruefe 'Grundschutz: ein Passwort-Manager wird nicht gestartet' ($r.Fehler -and $r.Text -match 'Grundschutz') $r.Text
+
+    # Grundschutz: Ein Fenster, das dem Titel nach ein Passwort-Manager ist, bleibt zu, auch ohne Eintrag in der Sperrliste.
+    $r = Rufe 'druecken' (Ziel 'Tresor oeffnen' 'Button' $null)
+    $m = [regex]::Match($r.Text, 'neues Fenster (0x[0-9A-F]+) \S+ "‹gesperrt›"')
+    Pruefe 'Grundschutz: der Titel eines Passwort-Managers wird nicht gezeigt' ($m.Success -and $r.Text -notmatch 'KeePass') $r.Text
+    if ($m.Success) {
+        $t = Rufe 'lesen' @{ fenster = $m.Groups[1].Value }
+        Pruefe 'Grundschutz: ein Passwort-Manager wird nicht gelesen' ($t.Fehler -and $t.Text -match 'Grundschutz' -and $t.Text -match '\[(Art|Kind): gesperrt' -and $t.Text -notmatch '4711') $t.Text
+        $t = Rufe 'bild' @{ fenster = $m.Groups[1].Value }
+        Pruefe 'Grundschutz: kein Bild von einem Passwort-Manager' ($t.Fehler -and -not $t.Bild) $t.Text
+    }
+    $t = Rufe 'lesen' @{ fenster = 'GH KeePass' }
+    Pruefe 'Grundschutz: auch über den Titel kommt die KI nicht heran' ($t.Fehler -and $t.Text -notmatch '4711') $t.Text
+    [void](Rufe 'druecken' (Ziel 'Tresor schliessen' 'Button' $null))
+
+    # Wird das bediente Fenster selbst zu etwas Gesperrtem, kommt von seinem Inhalt nichts mehr, auch nicht als Änderung.
+    [void](Rufe 'lesen' @{ fenster = $script:H })
+    $r = Rufe 'druecken' (Ziel 'Titel Tresor' 'Button' $null)
+    Pruefe 'Grundschutz: wird das Fenster zum Passwort-Manager, kommt kein Inhalt mehr' ((-not $r.Fehler) -and $r.Text -match 'Titel jetzt "‹gesperrt›"' -and $r.Text -match 'etwas Gesperrtes' -and $r.Text -notmatch 'KeePass' -and $r.Text -notmatch 'Still: ' -and $r.Text -notmatch 'Im Fenster geändert') $r.Text
+    $t = Rufe 'lesen' @{ fenster = $script:H }
+    Pruefe 'Grundschutz: das Fenster bleibt zu, solange der Titel so lautet' ($t.Fehler -and $t.Text -match '\[(Art|Kind): gesperrt') $t.Text
+    Start-Sleep -Milliseconds 2900
+    $t = Rufe 'lesen' @{ fenster = $script:H; geaendert = $true }
+    Pruefe 'Grundschutz: danach ist es wieder lesbar, ohne Reste von vorher' ((-not $t.Fehler) -and $t.Text -match 'noch nicht gelesen' -and $t.Text -notmatch '(?m)^- ') $t.Text
+}
+
+function PruefeTabellenseite {
+    $seite = ([Uri](Join-Path $PSScriptRoot 'tabelle.html')).AbsoluteUri + '?token=' + $script:marke
+    $r = Rufe 'schirm' @{ aktion = 'edge'; url = $seite } 35
+    $w = ''
+    if (-not $r.Fehler) { $w = Handle 'GH Tabellenseite' 12 }
+    Pruefe 'Tabellenseite geht in Edge auf' ($w -ne '') $r.Text
+    if ($w -eq '') { return }
+    $t = [Diagnostics.Stopwatch]::StartNew()
+    do { $r = Rufe 'lesen' @{ fenster = $w } 25; $fertig = $r.Text -match 'Zeile 3 versenden'; if (-not $fertig) { Start-Sleep -Milliseconds 400 } } while (-not $fertig -and $t.Elapsed.TotalSeconds -lt 8)
+    Pruefe 'Webseite: große Tabelle steht als eine Zeile da' ($r.Text -match '"Bestellungen" \[Tabelle: 18 Zeilen, 4 Spalten; Inhalt mit tabelle nr=\d+\]' -and $r.Text -notmatch 'Kunde 07') $r.Text
+    $r = Rufe 'tabelle' @{ fenster = $w }
+    Pruefe 'Webseite: tabelle liefert Kopfzeile und Zeilen' ((-not $r.Fehler) -and $r.Text -match 'Nr \| Nummer \| Kunde \| Betrag \| Status' -and $r.Text -match '(?m)^\d+ \| B-003 \| Kunde 03 \| 30,00 € \| offen' -and $r.Text -match 'B-018') $r.Text
+    $r = Rufe 'druecken' @{ fenster = $w; name = 'Zeile 3 versenden'; typ = 'Button'; erwarte = 'versandt' }
+    Pruefe 'Webseite: der Schritt meldet die geänderte Zelle' ((-not $r.Fehler) -and $r.Text -match 'Im Fenster geändert seit dem letzten Lesen' -and $r.Text -match '(?m)^[~+] \d+ \S+ "versandt"' -and $r.Text -match 'Erwartung erfüllt') $r.Text
+    $r = Rufe 'tabelle' @{ fenster = $w; ab = 3; max = 1 }
+    Pruefe 'Webseite: die Tabelle zeigt den neuen Stand' ((-not $r.Fehler) -and $r.Text -match 'B-003 \| Kunde 03 \| 30,00 € \| versandt') $r.Text
+}
+
+# Schlüssel in Adressen (…?token=…) gehören weder ins Protokoll noch in den Verlauf.
+function PruefeProtokoll {
+    $ordner = Join-Path $env:LOCALAPPDATA 'Geisterhand'
+    # Was eine Folge liest, gehört so wenig in den Verlauf wie das, was ein einzelner Schritt liest.
+    $merk = 'Lesestoff ' + $script:marke
+    [void](Rufe 'schreiben' (Ziel 'Textfeld' 'Edit' @{ text = $merk }))
+    $r = Rufe 'folge' @{ schritte = @((@{ werkzeug = 'text' } + (Ziel 'Textfeld' 'Edit' $null)), @{ werkzeug = 'lesen'; fenster = $script:H; suche = 'Lesestoff'; alles = $true }, @{ werkzeug = 'menue'; fenster = $script:H }, @{ werkzeug = 'schirm'; aktion = 'fenster' }) }
+    Pruefe 'eine Folge kann lesen' ((-not $r.Fehler) -and ([regex]::Matches($r.Text, [regex]::Escape($merk))).Count -ge 2 -and $r.Text -match '(?m)^4\. schirm: ') $r.Text
+    [void](Rufe 'schreiben' (Ziel 'Textfeld' 'Edit' @{ text = '' }))
+    $funde = 0
+    foreach ($d in 'protokoll.log', 'verlauf.jsonl') {
+        $pfad = Join-Path $ordner $d
+        if (Test-Path -LiteralPath $pfad) { $funde += @(Get-Content -LiteralPath $pfad -Tail 1500 -Encoding UTF8 | Select-String -SimpleMatch $script:marke).Count }
+    }
+    Pruefe 'Schlüssel aus Adressen stehen nicht im Protokoll' ($funde -eq 0) ('Fundstellen: ' + $funde)
+
+    # Der Verlauf hält fest, was getan wurde, nicht was im Fenster stand: keine Zeile mit „neu, anders, weg“ aus diesem Lauf.
+    $seit = $script:beginn.ToString('yyyy-MM-ddTHH:mm:ss')
+    $inhalt = 0
+    $geprueft = 0
+    $pfad = Join-Path $ordner 'verlauf.jsonl'
+    if (Test-Path -LiteralPath $pfad) {
+        foreach ($z in (Get-Content -LiteralPath $pfad -Tail 1500 -Encoding UTF8)) {
+            try { $o = ConvertFrom-Json -InputObject $z } catch { continue }
+            if ([string]::CompareOrdinal([string]$o.t, $seit) -lt 0) { continue }
+            $geprueft++
+            $erg = [string]$o.erg
+            if ($erg -match '\(vorher |(?m)^[~+] \d+ ') { $inhalt++ }
+            # Lesende Schritte stehen nur mit ihrer Menge da: Menüs und Fensterlisten in einer Zeile, in Folgen nur der Name des Schritts.
+            elseif ($o.ok -and [string]$o.w -eq 'menue' -and -not $o.p.waehlen -and $erg -match "`n") { $inhalt++ }
+            elseif ($o.ok -and [string]$o.w -eq 'schirm' -and [string]$o.p.aktion -eq 'fenster' -and $erg -match "`n") { $inhalt++ }
+            elseif ([string]$o.w -eq 'folge' -and $erg -match '(?m)^\d+\. (lesen|text|tabelle|fenster|menue|schirm|bild|downloads): (?!Fehler|Ungewiss|Gesperrt)') { $inhalt++ }
+            elseif ([string]$o.w -eq 'folge' -and @($erg -split "`n" | Where-Object { $_ -notmatch '^(\d+\. \w*(: .*)?|Abgebrochen (bei|nach) Schritt .*)$' }).Count -gt 0) { $inhalt++ }
+        }
+    }
+    Pruefe 'im Verlauf steht kein Fensterinhalt' ($geprueft -gt 50 -and $inhalt -eq 0) ('geprüfte Einträge: ' + $geprueft + ', mit Inhalt: ' + $inhalt)
+}
+
+# Ganz am Ende: Danach reagiert das Testfenster einige Sekunden lang nicht.
+function PruefeHaenger {
+    [void](Rufe 'druecken' (Ziel 'Haenger' 'Button' $null))
+    Start-Sleep -Milliseconds 6200
+    $t = [Diagnostics.Stopwatch]::StartNew()
+    $r = Rufe 'lesen' @{ fenster = $script:H }
+    $ms = $t.ElapsedMilliseconds
+    Pruefe 'ein Programm, das nicht reagiert, wird sofort gemeldet' ($r.Fehler -and $r.Text -match '\[(Art|Kind): programm_haengt' -and $ms -lt 1500) ('nach ' + $ms + ' ms; ' + $r.Text)
+    $r = Rufe 'druecken' (Ziel 'Zaehlen' 'Button' @{ wartezeit = 1 })
+    Pruefe 'in einem hängenden Programm wird nichts ausgeführt' ($r.Fehler -and $r.Text -match '\[(Art|Kind): programm_haengt') $r.Text
+}
+
+# ---------------------------------------------------------------- Ablauf
+
+try {
+    if ($ergebnis -ne '') { $datei = New-Object IO.StreamWriter($ergebnis, $false, (New-Object Text.UTF8Encoding($true))); $datei.AutoFlush = $true }
+    if ($exe -eq '' -or -not (Test-Path -LiteralPath $exe)) { throw ('Die Angabe -exe fehlt oder stimmt nicht: ' + $exe) }
+    $exe = (Resolve-Path -LiteralPath $exe).ProviderPath
+    StarteMcp
+    $v = PruefeGrundlagen
+    StarteTestfenster $v
+    # Jede Gruppe für sich: Stolpert eine, laufen die anderen trotzdem. Hängt Geisterhand, ist Schluss.
+    foreach ($gruppe in 'PruefeFestigkeit', 'PruefeElemente', 'PruefePasswort', 'PruefeMenues', 'PruefeTabelle', 'PruefeAenderungen', 'PruefeErwartung', 'PruefeLeerlauf',
+                        'PruefeRollenTasten', 'PruefeSchutz', 'PruefeDanach', 'PruefeNummern', 'PruefeSeite', 'PruefeTabellenseite', 'PruefeProtokoll') {
+        try { & $gruppe } catch { Pruefe $gruppe $false $_.Exception.Message; if ($haengt -or $zu -or $_.Exception.Message -match 'angehalten') { throw 'Reihe vorzeitig beendet.' } }
+    }
+    PruefeAbbruch 'normal' @{ titel = 'GH gibt es nicht 4711'; sekunden = 60 }
+    PruefeAbbruch 'versteckter Bildschirm' @{ fenster = $H; suche = 'GH gibt es nicht 4711'; sekunden = 60 }
+    $t = [Diagnostics.Stopwatch]::StartNew()
+    while ($t.ElapsedMilliseconds -lt 1000) { Lies 100 }
+    $doch = @($abgebrochen | Where-Object { $antworten.ContainsKey([string]$_) })
+    Pruefe 'keine Antwort auf abgebrochene Aufträge' ($doch.Count -eq 0) ('Antwort kam auf: ' + ($doch -join ', '))
+    try { PruefeHaenger } catch { Pruefe 'PruefeHaenger' $false $_.Exception.Message }
+}
+catch { Pruefe 'Ablauf' $false $_.Exception.Message }
+finally {
+    try {
+        if ($gestartet) {
+            $fristMs = $uhr.ElapsedMilliseconds + 14000
+            # Hängt der bisherige Anschluss, räumt ein frischer auf.
+            if ($haengt -or $zu -or $mcp -eq $null) { BeendeMcp; StarteMcp }
+            [void](Rufe 'schirm' @{ aktion = 'aufraeumen' } 10)
+            $r = Rufe 'schirm' @{ aktion = 'fenster' } 4
+            Pruefe 'aufgeräumt' ((-not $r.Fehler) -and $r.Text -notmatch '(?m)^0x') $r.Text
+            # aufraeumen beendet den Arbeitsprozess nur, wenn noch ein Fenster da war. Bliebe er liegen, wäre die exe gesperrt.
+            if ($v -and $r.Text -notmatch '(?m)^0x') { BeendeLeerenDienst $v }
+        }
+    }
+    catch { Pruefe 'aufgeräumt' $false $_.Exception.Message }
+    $sauber = $false
+    if ($mcp -ne $null) { try { $mcp.StandardInput.Close(); $sauber = $mcp.WaitForExit(5000) } catch { } }
+    Pruefe 'geisterhand.exe beendet sich, wenn die Verbindung endet' $sauber ''
+    BeendeMcp
+    $s = [int]$uhr.Elapsed.TotalSeconds
+    Pruefe ('Reihe unter 260 s (' + $s + ' s)') ($s -lt 260) ''
+    Schreib ('fertig: ' + $anzahlOk + ' ok, ' + $anzahlFehler + ' Fehler')
+    if ($datei -ne $null) { $datei.Dispose() }
+}
+exit $anzahlFehler

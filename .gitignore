@@ -1,0 +1,7 @@
+# Gebautes und Zwischenstände
+/bau/
+/fertig/
+bin/
+obj/
+*.user
+*.log

@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>GH Tabellenseite</title>
+<!-- Für tests/reihe.ps1: eine Tabelle mit Kopfzeile, 18 Zeilen und 4 Spalten, dazu ein Knopf, der eine Zelle ändert. -->
+<style>
+body { font: 14px sans-serif; margin: 12px; }
+table { border-collapse: collapse; }
+td, th { border: 1px solid #999; padding: 2px 8px; }
+</style>
+</head>
+<body>
+<h1>Bestellungen</h1>
+<button type="button" onclick="document.getElementById('s3').textContent='versandt'">Zeile 3 versenden</button>
+<table aria-label="Bestellungen">
+<thead><tr><th>Nummer</th><th>Kunde</th><th>Betrag</th><th>Status</th></tr></thead>
+<tbody>
+<tr><td>B-001</td><td>Kunde 01</td><td>10,00 €</td><td id="s1">offen</td></tr>
+<tr><td>B-002</td><td>Kunde 02</td><td>20,00 €</td><td id="s2">offen</td></tr>
+<tr><td>B-003</td><td>Kunde 03</td><td>30,00 €</td><td id="s3">offen</td></tr>
+<tr><td>B-004</td><td>Kunde 04</td><td>40,00 €</td><td id="s4">offen</td></tr>
+<tr><td>B-005</td><td>Kunde 05</td><td>50,00 €</td><td id="s5">offen</td></tr>
+<tr><td>B-006</td><td>Kunde 06</td><td>60,00 €</td><td id="s6">offen</td></tr>
+<tr><td>B-007</td><td>Kunde 07</td><td>70,00 €</td><td id="s7">offen</td></tr>
+<tr><td>B-008</td><td>Kunde 08</td><td>80,00 €</td><td id="s8">offen</td></tr>
+<tr><td>B-009</td><td>Kunde 09</td><td>90,00 €</td><td id="s9">offen</td></tr>
+<tr><td>B-010</td><td>Kunde 10</td><td>100,00 €</td><td id="s10">offen</td></tr>
+<tr><td>B-011</td><td>Kunde 11</td><td>110,00 €</td><td id="s11">offen</td></tr>
+<tr><td>B-012</td><td>Kunde 12</td><td>120,00 €</td><td id="s12">offen</td></tr>
+<tr><td>B-013</td><td>Kunde 13</td><td>130,00 €</td><td id="s13">offen</td></tr>
+<tr><td>B-014</td><td>Kunde 14</td><td>140,00 €</td><td id="s14">offen</td></tr>
+<tr><td>B-015</td><td>Kunde 15</td><td>150,00 €</td><td id="s15">offen</td></tr>
+<tr><td>B-016</td><td>Kunde 16</td><td>160,00 €</td><td id="s16">offen</td></tr>
+<tr><td>B-017</td><td>Kunde 17</td><td>170,00 €</td><td id="s17">offen</td></tr>
+<tr><td>B-018</td><td>Kunde 18</td><td>180,00 €</td><td id="s18">offen</td></tr>
+</tbody>
+</table>
+</body>
+</html>

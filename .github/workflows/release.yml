@@ -1,0 +1,46 @@
+# Baut bei jedem Versions-Tag (zum Beispiel v0.14.0) die Dateien zum Herunterladen und legt die Veröffentlichung an.
+# Builds the download files for each version tag (for example v0.14.0) and creates the release.
+#
+# Die beiden Bausteine von GitHub sind auf eine feste Fassung festgelegt (checkout v7.0.1, setup-dotnet v6.1.0).
+# The two GitHub actions are pinned to a fixed commit.
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.x'
+
+      # Die große Testreihe braucht einen Bildschirm mit Edge und läuft deshalb nur auf einem PC. Hier läuft die Prüfung des Schwärzens.
+      - name: Bauen, prüfen, packen
+        shell: powershell
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File .\bauen.ps1 -OhneTests -Paket
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: Veröffentlichung anlegen
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          $version = $env:GITHUB_REF_NAME.TrimStart('v')
+          $ordner = "bau\$version\paket"
+          if (-not (Test-Path -LiteralPath "$ordner\geisterhand.exe")) { throw "Der Tag $env:GITHUB_REF_NAME passt nicht zur Version im Quelltext." }
+          gh release create $env:GITHUB_REF_NAME "$ordner\geisterhand.exe" "$ordner\geisterhand-$version.mcpb" "$ordner\SHA256.txt" --title "Geisterhand Ultra $version" --notes-file "$ordner\release-text.md" --verify-tag
+          if ($LASTEXITCODE -ne 0) { exit 1 }

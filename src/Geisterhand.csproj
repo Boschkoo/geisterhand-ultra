@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <ApplicationIcon>geisterhand.ico</ApplicationIcon>
+    <AssemblyName>geisterhand</AssemblyName>
+    <RootNamespace>Geisterhand</RootNamespace>
+    <Version>0.14.0</Version>
+    <Authors>Boschkoo</Authors>
+    <Company>Boschkoo</Company>
+    <Product>Geisterhand</Product>
+    <Description>Geisterhand</Description>
+    <Copyright>Copyright (c) 2026 Boschkoo (MIT)</Copyright>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <RepositoryUrl>https://github.com/Boschkoo/geisterhand-ultra</RepositoryUrl>
+    <SatelliteResourceLanguages>de</SatelliteResourceLanguages>
+    <NoWarn>$(NoWarn);CA1416;WFAC010</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="geisterhand.ico" LogicalName="geisterhand.ico" />
+    <EmbeddedResource Include="..\skills\geisterhand\SKILL.md" LogicalName="SKILL.md" />
+  </ItemGroup>
+
+</Project>
