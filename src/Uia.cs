@@ -1262,8 +1262,19 @@ namespace Geisterhand
             if (e.TryGetCurrentPattern(InvokePattern.Pattern, out p))
             {
                 var ip = (InvokePattern)p;
-                bool fertig = Wirk(() => ip.Invoke(), 2500);
-                return wer + " gedrückt." + (fertig ? "" : NochOffen);
+                try
+                {
+                    bool fertig = Wirk(() => ip.Invoke(), 2500);
+                    return wer + " gedrückt." + (fertig ? "" : NochOffen);
+                }
+                catch (InvalidOperationException x) when (!(x is ElementNotEnabledException) && !Win.IstChromium(NaechstesHandle(e, hwnd)))
+                {
+                    // Bei Teilen alter Programme bietet Windows das Drücken an und lehnt es dann ab. Ihre eigene Standardaktion geht trotzdem.
+                    var rk = c.BoundingRectangle;
+                    string selbst = rk.IsEmpty || rk.Width <= 0 ? null : Standardaktion(NaechstesHandle(e, hwnd), new POINT { X = (int)(rk.X + rk.Width / 2), Y = (int)(rk.Y + rk.Height / 2) }, c.Name);
+                    if (selbst == null) throw;
+                    return wer + " gedrückt. " + selbst;
+                }
             }
             if (e.TryGetCurrentPattern(TogglePattern.Pattern, out p))
             {

@@ -25,38 +25,91 @@ namespace Geisterhand
         {
             offen = 0;
             var uhr = Stopwatch.StartNew();
-            Elem wurzel = null;
-            var schlange = new Queue<KeyValuePair<AutomationElement, Elem>>();
-            schlange.Enqueue(new KeyValuePair<AutomationElement, Elem>(start, null));
+            var mitFenster = ebene.Clone();
+            mitFenster.Add(AutomationElement.NativeWindowHandleProperty);
+            var einzeln = mitFenster.Clone();
+            einzeln.TreeScope = TreeScope.Element;
+            Func<AutomationElement, CacheRequest, int, AutomationElement> hole = (e, was, ms) =>
+            {
+                long rest = TeilBudgetMs - uhr.ElapsedMilliseconds;
+                if (rest <= 50) return null;
+                try { return MitZeit(() => e.GetUpdatedCache(was), (int)Math.Min(ms, rest), "Teil lesen"); } catch { return null; }
+            };
+            Func<AutomationElement, IntPtr> fenster = e => { var h = Angabe(e, AutomationElement.NativeWindowHandleProperty); return h is int ? (IntPtr)(int)h : IntPtr.Zero; };
+
+            var kopf = hole(start, einzeln, 4000);
+            if (kopf == null) return null;
+            var wurzel = AusCache(kopf, false);
+            var schlange = new Queue<Tuple<AutomationElement, Elem, IntPtr>>();
+            schlange.Enqueue(Tuple.Create(start, wurzel, fenster(kopf)));
             while (schlange.Count > 0)
             {
                 var s = schlange.Dequeue();
-                long rest = TeilBudgetMs - uhr.ElapsedMilliseconds;
-                AutomationElement da = null;
-                if (rest > 50)
+                var kinder = new List<Elem>();
+                var stumm = StummeTeile(s.Item3);
+                if (stumm.Count > 0)
                 {
-                    // Der Anfang darf länger dauern: Hängt nur ein Teil darin, kommt die Liste der Teile erst nach dessen eigener Frist.
-                    try { da = MitZeit(() => s.Key.GetUpdatedCache(ebene), (int)Math.Min(s.Value == null ? 4000 : TeilJeMs, rest), "Teil lesen"); } catch { }
+                    // Fragt man nach allen Teilen auf einmal, wartet Windows auch auf das hängende. Also Teilfenster für Teilfenster.
+                    foreach (var h in Teilfensterliste(s.Item3))
+                    {
+                        AutomationElement da = null;
+                        if (!stumm.Contains(h))
+                        {
+                            var k = MitZeitOderNull(() => AutomationElement.FromHandle(h), TeilJeMs);
+                            if (k != null) da = hole(k, einzeln, TeilJeMs);
+                        }
+                        if (da == null) { kinder.Add(new Elem { Ct = ControlType.Pane, Name = Win.Titel(h), Stumm = true }); offen++; continue; }
+                        var e = AusCache(da, false);
+                        kinder.Add(e);
+                        schlange.Enqueue(Tuple.Create(da, e, h));
+                    }
                 }
-                if (da == null)
+                else
                 {
-                    if (s.Value == null) return null;
-                    s.Value.Stumm = true;
-                    offen++;
-                    continue;
+                    var da = hole(s.Item1, mitFenster, TeilJeMs);
+                    if (da == null) { s.Item2.Stumm = true; offen++; continue; }
+                    foreach (AutomationElement k in da.CachedChildren)
+                    {
+                        var e = AusCache(k, false);
+                        kinder.Add(e);
+                        schlange.Enqueue(Tuple.Create(k, e, fenster(k)));
+                    }
                 }
-                var e = s.Value;
-                if (e == null) wurzel = e = AusCache(da, false);
-                var ch = da.CachedChildren;
-                if (ch.Count == 0) continue;
-                e.Kinder = new Elem[ch.Count];
-                for (int i = 0; i < ch.Count; i++)
-                {
-                    e.Kinder[i] = AusCache(ch[i], false);
-                    schlange.Enqueue(new KeyValuePair<AutomationElement, Elem>(ch[i], e.Kinder[i]));
-                }
+                if (kinder.Count > 0) s.Item2.Kinder = kinder.ToArray();
             }
-            return wurzel == null || wurzel.Kinder.Length == 0 ? null : wurzel;
+            return wurzel.Kinder.Length == 0 ? null : wurzel;
+        }
+
+        static T MitZeitOderNull<T>(Func<T> f, int ms) where T : class
+        {
+            try { return MitZeit(f, ms, "Teil lesen"); } catch { return null; }
+        }
+
+        static List<IntPtr> Teilfensterliste(IntPtr h)
+        {
+            var l = new List<IntPtr>();
+            if (h == IntPtr.Zero) return l;
+            for (IntPtr k = GetWindow(h, 5); k != IntPtr.Zero && l.Count < 2000; k = GetWindow(k, 2)) if (Win.IsWindowVisible(k)) l.Add(k);      // GW_CHILD, GW_HWNDNEXT
+            return l;
+        }
+
+        /// <summary>Teilfenster, die in einem anderen Programmfaden leben als das Fenster darum und gerade nicht antworten.</summary>
+        static HashSet<IntPtr> StummeTeile(IntPtr h)
+        {
+            var l = new HashSet<IntPtr>();
+            if (h == IntPtr.Zero) return l;
+            uint p;
+            uint eigen = Win.GetWindowThreadProcessId(h, out p);
+            var faeden = new Dictionary<uint, bool>();
+            foreach (var k in Teilfensterliste(h))
+            {
+                uint f = Win.GetWindowThreadProcessId(k, out p);
+                if (f == eigen) continue;
+                bool da;
+                if (!faeden.TryGetValue(f, out da)) faeden[f] = da = Win.Antwortet(k, 400);
+                if (!da) l.Add(k);
+            }
+            return l;
         }
 
         /// <summary>Liefert das Fenster außerhalb von Titelleiste und Menüzeile irgendetwas, das eine KI lesen oder bedienen könnte?</summary>

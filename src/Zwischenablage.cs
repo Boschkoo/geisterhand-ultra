@@ -140,6 +140,7 @@ namespace Geisterhand
                         // Der Inhalt steht schon im Verlauf der Zwischenablage: kein zweites Mal aufnehmen.
                         if (alt.Count > 0) Schuetze(alt);
                     }
+                    else Program.Log("Zwischenablage: inzwischen von einem anderen Programm belegt, deshalb nicht zurückgestellt");
                     zurueck = true;
                 }
                 finally { CloseClipboard(); }

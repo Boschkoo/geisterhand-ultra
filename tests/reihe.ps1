@@ -922,7 +922,7 @@ function PruefeEinfuegen {
     $r = Rufe 'tasten' (Ziel2 'Mehrzeilig' @{ text = "Zeile eins`nZeile zwei, äöü €"; einfuegen = $true })
     if ($r.Fehler -and $r.Text -match 'nicht zu sichern') { Pruefe 'Einfügen: nicht zu sichernder Inhalt wird nicht angetastet' ((Abdruck) -eq $vorher) $r.Text; return }
     PruefeStand2 'Einfügen über die Zwischenablage' $r 'Feld3' 'Zeile eins|Zeile zwei, äöü €'
-    Pruefe 'die Zwischenablage ist danach wie vorher' ((Abdruck) -eq $vorher) 'Der Inhalt ist ein anderer (hier wird er nicht gezeigt).'
+    Pruefe 'die Zwischenablage ist danach wie vorher' ((Abdruck) -eq $vorher) ('Der Inhalt ist ein anderer. Arten vorher: ' + ($vorher -split '#')[0] + '; danach: ' + ((Abdruck) -split '#')[0])
     $r = Rufe 'tasten' @{ fenster = $script:H; name = 'Kennwort'; typ = 'Edit'; text = 'x'; einfuegen = $true }
     Pruefe 'Einfügen in ein Passwortfeld wird abgelehnt' ($r.Fehler -and $r.Text -match '\[(Art|Kind): nur_nutzer') $r.Text
     $r = Rufe 'tasten' (Ziel2 'Harmlos' @{ text = 'x'; einfuegen = $true })
