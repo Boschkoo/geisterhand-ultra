@@ -490,6 +490,20 @@ function PruefeSeite {
     Pruefe 'Webseite: zweites Feld füllen lässt das erste, wie es ist' ((-not $r.Fehler) -and $r.Text -match 'Erwartung erfüllt' -and $t.Text -eq 'Jürgen Groß, 5 €') ($r.Text + ' | ' + $t.Text)
     $r = Rufe 'druecken' @{ fenster = $w; name = 'Zustimmen'; typ = 'CheckBox' }
     Pruefe 'Webseite: Kästchen ankreuzen meldet die Änderung' ((-not $r.Fehler) -and $r.Text -match 'Im Fenster geändert' -and $r.Text -match '(?m)^~ \d+ CheckBox "Zustimmen" \[x\]') $r.Text
+
+    $vorher = Abdruck
+    [void](Rufe 'schreiben' @{ fenster = $w; name = 'Ort'; typ = 'Edit'; text = '' })
+    $r = Rufe 'tasten' @{ fenster = $w; name = 'Ort'; typ = 'Edit'; text = 'Eingefügt: ä €'; einfuegen = $true }
+    $t = Rufe 'text' @{ fenster = $w; name = 'Ort'; typ = 'Edit' }
+    Pruefe 'Webseite: Einfügen über die Zwischenablage' ((-not $r.Fehler) -and $t.Text -eq 'Eingefügt: ä €' -and (Abdruck) -eq $vorher) ($r.Text + ' | ' + $t.Text)
+    [IO.File]::WriteAllText($script:antwortDatei, 'nein')
+    try {
+        foreach ($werkzeug in 'druecken', 'klick') {
+            $r = Rufe $werkzeug @{ fenster = $w; name = 'Absenden'; typ = 'Button' }
+            Pruefe ('Webseite: der Knopf Absenden fragt vorher (' + $werkzeug + ')') ($r.Fehler -and $r.Text -match '\[(Art|Kind): nutzer_abgelehnt') $r.Text
+        }
+    }
+    finally { [IO.File]::WriteAllText($script:antwortDatei, 'ja') }
 }
 
 # ---------------------------------------------------------------- Festigkeit

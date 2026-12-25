@@ -42,6 +42,7 @@ jobs:
           - PruefeTexterkennung,PruefeAlteTeile
           - PruefeDialoge,PruefeEinfuegen,PruefeZiehen
           - PruefeTeilantwort,PruefeHaenger
+          - PruefeSeite
     name: windows ${{ matrix.teil || 'ganze Reihe' }}
     runs-on: windows-latest
     timeout-minutes: 20
