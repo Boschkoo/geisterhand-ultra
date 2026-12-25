@@ -817,6 +817,12 @@ namespace Geisterhand
             IntPtr dialog = unter > 0 ? IntPtr.Zero : OffenerDialog(fenster);
             if (dialog != IntPtr.Zero) kopf += "\nHinweis: Davor wartet der Dialog " + DialogName(dialog) + ". Bis er beantwortet ist, nimmt dieses Fenster nichts an.";
             if (offen > 0) kopf += "\nTeilantwort: Das Programm antwortet nicht vollständig. " + (offen == 1 ? "Ein Teil fehlt" : offen + " Teile fehlen") + " (unten mit [antwortet nicht]). Später noch einmal lesen oder mit unter=<Nummer> eingrenzen.";
+            // Ein ganz verdeckter Browser zeichnet nicht: Dann fehlt die Seite, obwohl sie geladen ist. Gesagt wird es nur, wenn sie wirklich fehlt.
+            if (unter <= 0 && !mini && SeiteLeer(baum) != false)
+            {
+                string zu = Sicht.Ungezeichnet(fenster);
+                if (zu != null) kopf += "\n" + zu;
+            }
             // Nur Rahmen, kein Inhalt (Zeichenfläche, selbst gemalte Oberfläche): Dann liest die Texterkennung das Bild des Fensters.
             if (unter <= 0 && g.Filter == null && g.Typ == null && offen == 0 && !mini && !Lesbares(baum))
             {
@@ -1189,8 +1195,9 @@ namespace Geisterhand
 
             if (aktion == "waehlen" || aktion == "wählen")
             {
-                Win.Schutz(hwnd, wer + " auszuwählen");
                 if (!e.TryGetCurrentPattern(SelectionItemPattern.Pattern, out p)) throw new Exception(wer + " lässt sich nicht auswählen.");
+                if (KlickLeise(e, hwnd, c)) return wer + " angeklickt, um es auszuwählen.";
+                Win.Schutz(hwnd, wer + " auszuwählen");
                 var sp = (SelectionItemPattern)p;
                 bool da = Wirk(() => sp.Select(), 3000);
                 if (da) MeldeListenwahl(e, hwnd);
@@ -1198,10 +1205,12 @@ namespace Geisterhand
             }
             if (aktion == "aufklappen" || aktion == "zuklappen")
             {
-                Win.Schutz(hwnd, wer + " auf- oder zuzuklappen");
                 if (!e.TryGetCurrentPattern(ExpandCollapsePattern.Pattern, out p)) throw new Exception(wer + " lässt sich nicht auf- oder zuklappen.");
                 var ep = (ExpandCollapsePattern)p;
                 bool auf = aktion == "aufklappen";
+                if (Win.Geschuetzt(hwnd) && ep.Current.ExpandCollapseState == (auf ? ExpandCollapseState.Expanded : ExpandCollapseState.Collapsed)) return wer + (auf ? " ist schon aufgeklappt." : " ist schon zugeklappt.");
+                if (KlickLeise(e, hwnd, c)) return wer + " angeklickt, um es " + (auf ? "aufzuklappen." : "zuzuklappen.");
+                Win.Schutz(hwnd, wer + " auf- oder zuzuklappen");
                 bool da = Wirk(() => { if (auf) ep.Expand(); else ep.Collapse(); }, 3000);
                 return wer + (auf ? " aufgeklappt." : " zugeklappt.") + (da ? "" : NochOffen);
             }
@@ -1215,7 +1224,8 @@ namespace Geisterhand
             {
                 try
                 {
-                    if (c.IsOffscreen && !Win.Geschuetzt(hwnd) && e.TryGetCurrentPattern(ScrollItemPattern.Pattern, out p))
+                    if (c.IsOffscreen && Win.Geschuetzt(hwnd)) { if (RadZu(e, hwnd)) c = e.Current; }
+                    else if (c.IsOffscreen && e.TryGetCurrentPattern(ScrollItemPattern.Pattern, out p))
                     {
                         var sip = (ScrollItemPattern)p;
                         Mach(() => sip.ScrollIntoView(), 2000);
@@ -1340,6 +1350,22 @@ namespace Geisterhand
             return wer + " hat kein eigenes Bedienmuster. " + Win.KlickPost(hwnd, pt, false, false) + ".";
         }
 
+        /// <summary>
+        /// Im Vollbild des Nutzers und nur in Browser-Fenstern: ein Klick als Nachricht statt der Bedienschnittstelle, denn über die holt sich Chromium
+        /// selbst nach vorn. false = hier nicht nötig oder nicht möglich.
+        /// </summary>
+        static bool KlickLeise(AutomationElement e, IntPtr hwnd, AutomationElement.AutomationElementInformation c)
+        {
+            if (Win.IsIconic(hwnd) || !Win.IstChromium(NaechstesHandle(e, hwnd)) || !Win.Geschuetzt(hwnd)) return false;
+            if (c.IsOffscreen && !RadZu(e, hwnd)) return false;
+            FrageVorher(e, hwnd, "druecken", c);
+            c = e.Current;
+            var r = c.BoundingRectangle;
+            if (c.IsOffscreen || r.IsEmpty || r.Width <= 1 || r.Height <= 1) return false;
+            Win.KlickPost(hwnd, new POINT { X = (int)(r.X + r.Width / 2), Y = (int)(r.Y + r.Height / 2) }, false, false);
+            return true;
+        }
+
         static string Wert(ValuePattern vp)
         {
             try { return vp.Current.Value ?? ""; } catch { return null; }
@@ -1406,11 +1432,14 @@ namespace Geisterhand
                     string jetzt = Wert(vp);
                     if (jetzt != null && text.Length > 0 && jetzt.StartsWith(text, StringComparison.OrdinalIgnoreCase))
                         return "Text getippt in " + wer + " (" + text.Length + " Zeichen). Das Feld hat ihn selbst ergänzt zu " + jetzt.Length + " Zeichen.";
+                    // Der zweite Weg (setzen) holt den Browser nach vorn. Im Vollbild bleibt es beim Getippten, und die Antwort sagt, wie es steht.
+                    if (Win.Geschuetzt(hwnd))
+                        return "Text getippt in " + wer + " (" + text.Length + " Zeichen). Achtung: " + (jetzt == null ? "Das Feld lässt sich nicht zurücklesen." : "Im Feld steht jetzt etwas anderes als gewünscht (" + jetzt.Length + " statt " + text.Length + " Zeichen). Mit text nachlesen.");
                 }
             }
 
-            // Ab hier ist im Vollbild noch nichts nachgewiesen fokusfrei, deshalb dort aufgeschoben.
-            Win.Schutz(hwnd, "Text in " + wer + " zu setzen");
+            string setzen = "Text in " + wer + " zu setzen" + (Win.IstChromium(teil) ? " (in Browsern geht stattdessen tasten mit einfuegen=true)" : "");
+            Win.Schutz(hwnd, setzen, true);
 
             // Klassische Windows-Eingabefelder (z. B. „Dateiname“ im Dateifenster): Text als Fensternachricht setzen. Braucht keinen Fokus.
             IntPtr feldH = (IntPtr)c.NativeWindowHandle;
@@ -1424,6 +1453,8 @@ namespace Geisterhand
                 if (passt) return "Text gesetzt in " + wer + " (" + text.Length + " Zeichen).";
             }
 
+            // Ab hier läuft es über die Bedienschnittstelle und kann das Fenster nach vorn holen: nicht im Vollbild.
+            Win.Schutz(hwnd, setzen);
             if (vp != null)
             {
                 var feld = vp;
@@ -1682,6 +1713,7 @@ namespace Geisterhand
                 }
                 if (!feld) KeinPasswortFokus(top);
             }
+            if (!Win.IstChromium(ziel) && Win.TasteOeffnet(taste)) Win.Schutz(top, "Die Taste " + taste.Trim() + " in diesem Programm");      // kann ein Fenster öffnen, das sich nach vorn holt
             string erlaubt = FrageTaste(e, ziel, top, taste);
             if (einfuegen)
             {
@@ -1909,6 +1941,91 @@ namespace Geisterhand
             return Win.KlickPost(fenster, s, doppelt, rechts) + ".";
         }
 
+        /// <summary>Die nächste rollbare Fläche: das Element selbst oder eine, in der es liegt. null, wenn es keine gibt.</summary>
+        static ScrollPattern Rollbar(AutomationElement e, bool quer, out AutomationElement wo)
+        {
+            var w = TreeWalker.ControlViewWalker;
+            object p;
+            wo = e;
+            for (int n = 0; n < 60 && wo != null; n++, wo = w.GetParent(wo))
+                if (wo.TryGetCurrentPattern(ScrollPattern.Pattern, out p) && (quer ? ((ScrollPattern)p).Current.HorizontallyScrollable : ((ScrollPattern)p).Current.VerticallyScrollable)) return (ScrollPattern)p;
+            return null;
+        }
+
+        static double RollStand(ScrollPattern sp, bool quer) { return quer ? sp.Current.HorizontalScrollPercent : sp.Current.VerticalScrollPercent; }
+
+        /// <summary>Der Stand, nachdem die Ansicht zur Ruhe gekommen ist. Hat sie sich nach einer knappen halben Sekunde nicht gerührt, tut sie es nicht mehr.</summary>
+        static double StandRuhig(ScrollPattern sp, bool quer, double vorher)
+        {
+            var uhr = System.Diagnostics.Stopwatch.StartNew();
+            double letzter = RollStand(sp, quer);
+            for (int gleich = 0; uhr.ElapsedMilliseconds < 1500; )
+            {
+                Thread.Sleep(50);
+                double hier = RollStand(sp, quer);
+                gleich = Math.Abs(hier - letzter) < 0.01 ? gleich + 1 : 0;
+                letzter = hier;
+                if (gleich >= 3 && (Math.Abs(hier - vorher) >= 0.01 || uhr.ElapsedMilliseconds > 450)) break;
+            }
+            return letzter;
+        }
+
+        /// <summary>Gemeint war eine Fläche in der Seite (Karte, Zeichenfläche), gerollt hat aber die ganze Seite: Das gehört in die Antwort.</summary>
+        static string GanzeSeite(AutomationElement e, AutomationElement wo, int nr)
+        {
+            if (nr <= 0 || e == null || wo == null) return "";
+            var c = e.Current;
+            if (wo.Current.ControlType != ControlType.Document || !(c.ControlType == ControlType.Group || c.ControlType == ControlType.Pane || c.ControlType == ControlType.Custom || c.ControlType == ControlType.Image)) return "";
+            return " Gerollt wurde die ganze Seite: " + Wer(c) + " hat keine eigene Rollfläche. Das Mausrad genau dort dreht rollen mit fenster, x und y.";
+        }
+
+        /// <summary>
+        /// Holt ein Element nur mit dem Mausrad ins Bild, als Fensternachricht. Das nimmt niemandem den Fokus.
+        /// false = nicht gelungen (keine rollbare Fläche, seitlich verschoben, oder die Ansicht folgt nicht).
+        /// </summary>
+        static bool RadZu(AutomationElement e, IntPtr hwnd)
+        {
+            try
+            {
+                RECT fr;
+                AutomationElement wo;
+                Win.GetWindowRect(hwnd, out fr);
+                var bild = new System.Windows.Rect(fr.Left, fr.Top, Math.Max(0, fr.Right - fr.Left), Math.Max(0, fr.Bottom - fr.Top));
+                if (Rollbar(e, false, out wo) != null) bild.Intersect(wo.Current.BoundingRectangle);
+                if (bild.IsEmpty || bild.Width < 20 || bild.Height < 20) return false;
+                bool amRand = true;      // Erst nahe am linken Rand: In der Mitte liegt oft eine Karte oder Liste, die das Mausrad für sich nimmt.
+                var uhr = System.Diagnostics.Stopwatch.StartNew();
+                for (int i = 0; i < 40 && uhr.ElapsedMilliseconds < 10000; i++)
+                {
+                    Program.StoppPruefen();
+                    var c = e.Current;
+                    var b = c.BoundingRectangle;
+                    if (b.IsEmpty) return false;
+                    double mitte = b.Y + b.Height / 2, links = b.X + b.Width / 2;
+                    if (links < bild.Left || links > bild.Right) return false;
+                    if (!c.IsOffscreen && mitte > bild.Top + 4 && mitte < bild.Bottom - 4) return true;
+                    bool runter = mitte > bild.Top + bild.Height / 2;
+                    int rasten = (int)Math.Max(1, Math.Min(8, Math.Abs(mitte - (bild.Top + bild.Height / 2)) / 120));      // eine Raste sind rund 100 Punkte
+                    Win.RadPost(hwnd, new POINT { X = (int)(bild.Left + (amRand ? Math.Max(8, bild.Width * 0.03) : bild.Width / 2)), Y = (int)(bild.Top + bild.Height / 2) }, runter ? -rasten : rasten, false);
+                    bool bewegt = false;
+                    double letzte = b.Y;
+                    for (int ruhig = 0, k = 0; k < 16 && ruhig < 2; k++)      // warten, bis die Seite wieder steht
+                    {
+                        Thread.Sleep(40);
+                        double hier = e.Current.BoundingRectangle.Y;
+                        if (Math.Abs(hier - b.Y) > 0.5) { bewegt = true; ruhig = Math.Abs(hier - letzte) < 0.5 ? ruhig + 1 : 0; }
+                        letzte = hier;
+                    }
+                    if (bewegt) continue;
+                    if (!amRand) return false;
+                    amRand = false;
+                }
+            }
+            catch (ElementNotAvailableException) { throw; }
+            catch (Exception) { Program.StoppPruefen(); }
+            return false;
+        }
+
         /// <summary>
         /// Rollt ein Element ins Bild (ohne richtung) oder die Ansicht weiter. Erst über die Rollfunktion des Programms (Liste, Seite);
         /// bietet es keine, über das Mausrad als Fensternachricht an der Stelle des Elements oder am angegebenen Punkt.
@@ -1952,10 +2069,17 @@ namespace Geisterhand
                 Win.Wach(fenster);
                 Program.Ziel = fenster;
             }
-            Win.Schutz(hwnd, "Rollen in diesem Fenster");
+            Win.Schutz(hwnd, "Rollen in diesem Fenster", true);
+            // Die Rollfunktion der Bedienschnittstelle holt manche Fenster nach vorn, Edge zum Beispiel. Ist der Nutzer im Vollbild, bleibt es beim Mausrad.
+            bool leise = Win.Geschuetzt(hwnd);
             object p;
             if (string.IsNullOrEmpty(richtung))
             {
+                if (leise)
+                {
+                    if (RadZu(e, hwnd)) return "Ins Bild gerollt (mit dem Mausrad).";
+                    Win.Schutz(hwnd, "Dieses Element auf anderem Weg als mit dem Mausrad ins Bild zu rollen");
+                }
                 if (e.TryGetCurrentPattern(ScrollItemPattern.Pattern, out p))
                 {
                     var sip = (ScrollItemPattern)p;
@@ -1974,39 +2098,33 @@ namespace Geisterhand
             if (e == null && !punkt) e = Rollflaeche(hwnd, quer);
 
             // Der genaue Weg: die Rollfunktion der Liste oder Seite, in der das Element liegt. Sie sagt auch, wo die Ansicht danach steht.
-            var w = TreeWalker.ControlViewWalker;
-            var el = e;
-            for (int n = 0; n < 60 && el != null && !punkt; n++)
+            AutomationElement el = null;
+            ScrollPattern sp = null;
+            if (!punkt) sp = Rollbar(e, quer, out el);
+            if (sp != null && !leise)
             {
-                if (el.TryGetCurrentPattern(ScrollPattern.Pattern, out p))
+                bool web = Win.IstChromium(NaechstesHandle(el, hwnd));      // Browser rollen weich und melden ihren Stand erst danach. Sofort nachgesehen, steht dort noch der alte.
+                double vorher = RollStand(sp, quer);
+                var betrag = weiter ? ScrollAmount.LargeIncrement : ScrollAmount.LargeDecrement;
+                var uhr = System.Diagnostics.Stopwatch.StartNew();
+                int gerollt = 0;
+                while (gerollt < menge)
                 {
-                    var sp = (ScrollPattern)p;
-                    if (quer ? sp.Current.HorizontallyScrollable : sp.Current.VerticallyScrollable)
-                    {
-                        double vorher = quer ? sp.Current.HorizontalScrollPercent : sp.Current.VerticalScrollPercent;
-                        var betrag = weiter ? ScrollAmount.LargeIncrement : ScrollAmount.LargeDecrement;
-                        var uhr = System.Diagnostics.Stopwatch.StartNew();
-                        int gerollt = 0;
-                        while (gerollt < menge)
-                        {
-                            if (!Mach(() => { if (quer) sp.ScrollHorizontal(betrag); else sp.ScrollVertical(betrag); }, 3000))
-                                return "Rollen angefordert (" + wort + "), das Programm antwortet noch nicht.";
-                            gerollt++;
-                            if (gerollt == menge || uhr.ElapsedMilliseconds > 10000) break;      // ein langsames Programm soll den Schritt nicht minutenlang aufhalten
-                            Thread.Sleep(40);
-                            double hier = quer ? sp.Current.HorizontalScrollPercent : sp.Current.VerticalScrollPercent;
-                            if (weiter ? hier >= 99.99 : hier >= 0 && hier <= 0.01) { gerollt = menge; break; }      // am Ende angekommen
-                        }
-                        double jetzt = quer ? sp.Current.HorizontalScrollPercent : sp.Current.VerticalScrollPercent;
-                        if (Math.Abs(jetzt - vorher) < 0.01)
-                        {
-                            Program.OhneWirkung = true;
-                            return "Nicht gerollt (" + wort + "): Die Ansicht steht schon am " + (weiter ? "Ende" : "Anfang") + ", Stand " + jetzt.ToString("0") + " %.";
-                        }
-                        return "Gerollt (" + wort + "), Stand " + jetzt.ToString("0") + " %." + (gerollt < menge ? " Das Programm ist langsam: erst " + gerollt + " von " + menge + " Seiten. Für den Rest noch einmal rollen." : "");
-                    }
+                    if (!Mach(() => { if (quer) sp.ScrollHorizontal(betrag); else sp.ScrollVertical(betrag); }, 3000))
+                        return "Rollen angefordert (" + wort + "), das Programm antwortet noch nicht.";
+                    gerollt++;
+                    if (gerollt == menge || uhr.ElapsedMilliseconds > 10000) break;      // ein langsames Programm soll den Schritt nicht minutenlang aufhalten
+                    Thread.Sleep(40);
+                    double hier = RollStand(sp, quer);
+                    if (weiter ? hier >= 99.99 : hier >= 0 && hier <= 0.01) { gerollt = menge; break; }      // am Ende angekommen
                 }
-                el = w.GetParent(el);
+                double jetzt = web ? StandRuhig(sp, quer, vorher) : RollStand(sp, quer);
+                if (Math.Abs(jetzt - vorher) < 0.01)
+                {
+                    Program.OhneWirkung = true;
+                    return "Nicht gerollt (" + wort + "): Die Ansicht steht schon am " + (weiter ? "Ende" : "Anfang") + ", Stand " + jetzt.ToString("0") + " %.";
+                }
+                return "Gerollt (" + wort + "), Stand " + jetzt.ToString("0") + " %." + GanzeSeite(e, el, nr) + (gerollt < menge ? " Das Programm ist langsam: erst " + gerollt + " von " + menge + " Seiten. Für den Rest noch einmal rollen." : "");
             }
 
             // Sonst das Mausrad: als Nachricht an die Stelle, über der die echte Maus stehen müsste.
@@ -2015,6 +2133,11 @@ namespace Geisterhand
             {
                 var b = e.Current.BoundingRectangle;
                 if (b.IsEmpty || b.Width <= 0) throw new Exception("Hier lässt sich nichts rollen: Das Element liegt in keiner rollbaren Liste und hat keine sichtbare Fläche für das Mausrad.");
+                // Ein großes Element reicht oft über das Fenster hinaus: Es zählt die Mitte des Teils, der darin liegt.
+                RECT fr;
+                Win.GetWindowRect(hwnd, out fr);
+                b.Intersect(new System.Windows.Rect(fr.Left, fr.Top, Math.Max(0, fr.Right - fr.Left), Math.Max(0, fr.Bottom - fr.Top)));
+                if (b.IsEmpty || b.Width < 1 || b.Height < 1) throw new Exception("Hier lässt sich nichts rollen: Das Element liegt gerade nicht im sichtbaren Teil des Fensters. Erst rollen ohne richtung, das holt es ins Bild.");
                 s = new POINT { X = (int)(b.X + b.Width / 2), Y = (int)(b.Y + b.Height / 2) };
             }
             else
@@ -2024,7 +2147,13 @@ namespace Geisterhand
                 s = punkt ? new POINT { X = wr.Left + x, Y = wr.Top + y } : new POINT { X = (wr.Left + wr.Right) / 2, Y = (wr.Top + wr.Bottom) / 2 };
             }
             int rasten = menge * 3;
+            double davor = sp != null ? RollStand(sp, quer) : 0;
             string teil = Win.RadPost(hwnd, s, (quer ? weiter : !weiter) ? rasten : -rasten, quer);
+            if (sp != null)
+            {
+                double danach = StandRuhig(sp, quer, davor);
+                if (Math.Abs(danach - davor) >= 0.01) return "Gerollt (" + wort + ") mit dem Mausrad, " + rasten + " Rasten, Stand " + danach.ToString("0") + " %.";
+            }
             return "Mausrad gedreht (" + wort + ", " + rasten + " Rasten) an Fensterteil \"" + teil + "\". Ob die Ansicht folgt, zeigt lesen oder bild.";
         }
     }

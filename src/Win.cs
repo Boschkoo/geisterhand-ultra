@@ -616,8 +616,8 @@ namespace Geisterhand
         }
 
         /// <summary>
-        /// Der Vollbild-Schutz ist von Haus aus aus: Geisterhand soll auch arbeiten, während der Nutzer spielt. Drängelt sich ein
-        /// Programm nach vorn, bekommt er den Fokus sofort zurück. Einschalten: Einstellung vollbildschutz=an.
+        /// Will der Nutzer im Vollbild ganz Ruhe? Dann öffnet Geisterhand dort auch nichts. Von Haus aus aus, Einschalten: Einstellung vollbildschutz=an.
+        /// Was einem Fenster den Fokus geben kann, wird im Vollbild unabhängig davon aufgeschoben (Schutz).
         /// </summary>
         public static bool SchutzAn
         {
@@ -626,11 +626,13 @@ namespace Geisterhand
 
         /// <summary>
         /// Vollbild-Schutz. Wirft, wenn der Nutzer im Vollbild ist und die Aktion ein anderes Fenster betrifft.
-        /// Aufgerufen vor allem, was einem Fenster den Fokus geben kann (Bedienschnittstelle, Programmstart, nach vorn holen).
+        /// Aufgerufen vor allem, was einem Fenster den Fokus geben kann (Bedienschnittstelle, Knöpfe und Menüs, nach vorn holen). Den Fokus hinterher
+        /// zurückzugeben reicht nicht: Ein Spiel im Vollbild ist nach einem Augenblick im Hintergrund schon minimiert.
         /// </summary>
-        public static void Schutz(IntPtr ziel, string was)
+        /// <param name="nurRuhe">true = der Schritt nimmt nach allem, was bekannt ist, keinen Fokus. Er unterbleibt nur, wenn der Nutzer ganz Ruhe will.</param>
+        public static void Schutz(IntPtr ziel, string was, bool nurRuhe = false)
         {
-            if (Program.AmSchirm || !SchutzAn) return;    // der versteckte Bildschirm ist unsichtbar: dort gibt es nichts zu schützen
+            if (Program.AmSchirm || (nurRuhe && !SchutzAn)) return;    // der versteckte Bildschirm ist unsichtbar: dort gibt es nichts zu schützen
             string voll = Vollbild();
             if (voll == null) return;
             if (ziel != IntPtr.Zero && GetAncestor(ziel, 2) == GetAncestor(GetForegroundWindow(), 2)) return;     // das Vollbild-Fenster selbst ist das Ziel
@@ -638,11 +640,10 @@ namespace Geisterhand
                                 " könnte ihm Fokus oder Tastatur nehmen, deshalb macht Geisterhand das jetzt nicht. Später erneut versuchen, wenn das Vollbild beendet ist.");
         }
 
-        /// <summary>true, solange der Vollbild-Schutz für dieses Zielfenster gilt.</summary>
+        /// <summary>true, solange der Vollbild-Schutz für dieses Zielfenster gilt: Der Nutzer ist im Vollbild, und zwar in einem anderen Fenster.</summary>
         public static bool Geschuetzt(IntPtr ziel)
         {
-            if (Program.AmSchirm || !SchutzAn) return false;
-            if (Vollbild() == null) return false;
+            if (Program.AmSchirm || Vollbild() == null) return false;
             return ziel == IntPtr.Zero || GetAncestor(ziel, 2) != GetAncestor(GetForegroundWindow(), 2);
         }
 
@@ -732,6 +733,14 @@ namespace Geisterhand
         }
 
         public static byte[] Bild(IntPtr hwnd, string bereich, int maxBreite, out string info)
+        {
+            string hinweis = Program.AmSchirm ? null : Sicht.Ungezeichnet(hwnd);
+            var b = BildVon(hwnd, bereich, maxBreite, out info);
+            if (hinweis != null) info += "\n" + hinweis;
+            return b;
+        }
+
+        static byte[] BildVon(IntPtr hwnd, string bereich, int maxBreite, out string info)
         {
             if (IsIconic(hwnd)) throw new Exception("Das Fenster ist minimiert, davon gibt es kein Bild. Erst fensteraktion mit aktion=zeigen.");
             RECT r;
@@ -921,7 +930,7 @@ namespace Geisterhand
                 if (k == IntPtr.Zero || k == ziel) break;
                 ziel = k;
             }
-            if (!IstChromium(ziel) && !IstChromium(top)) Schutz(top, "Rollen in diesem Fenster");
+            if (!IstChromium(ziel) && !IstChromium(top)) Schutz(top, "Rollen in diesem Fenster", true);
             int schritt = rasten > 0 ? 120 : -120;
             IntPtr w = (IntPtr)(long)(uint)((schritt & 0xFFFF) << 16);
             IntPtr l = (IntPtr)(long)(uint)(((schirm.Y & 0xFFFF) << 16) | (schirm.X & 0xFFFF));      // das Rad meldet den Punkt in Bildschirmpunkten
@@ -1136,6 +1145,18 @@ namespace Geisterhand
             return false;
         }
 
+        /// <summary>Kann eine dieser Tasten in einem gewöhnlichen Programm ein Fenster öffnen? Eingabe, Leertaste, F-Tasten und Kürzel mit Strg oder Alt.</summary>
+        public static bool TasteOeffnet(string tasten)
+        {
+            if (Rueckfrage.DruecktKnopf(tasten)) return true;
+            foreach (var t in (tasten ?? "").ToLowerInvariant().Split(new[] { ' ', ',' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                if (t.Length > 1 && t[0] == 'f' && char.IsDigit(t[1])) return true;
+                if (t.IndexOf('+') > 0 && (t.Contains("strg+") || t.Contains("ctrl+") || t.Contains("steuerung+") || t.Contains("alt+") || Rueckfrage.DruecktKnopf(t.Substring(t.LastIndexOf('+') + 1)))) return true;
+            }
+            return false;
+        }
+
         /// <summary>
         /// Tastenkürzel wie strg+s ohne echte Tastatur: Dem Zielprogramm wird für einen Augenblick vorgespielt, die Zusatztaste sei gedrückt,
         /// dann kommt die Taste als Fensternachricht. Das betrifft nur das Zielprogramm – deshalb nie das Fenster, in dem der Nutzer gerade selbst tippt.
@@ -1215,6 +1236,9 @@ namespace Geisterhand
             {
                 Loslassen();
                 tun();
+                // Wer im Spiel nebenan rennt, hält Umschalt, und Windows trägt es zwischendurch neu ein. Aus dem Klick auf einen Link würde dann ein
+                // neues Fenster. Deshalb in den ersten Millisekunden, in denen das Programm den Klick abholt, ohne Pause nachfassen.
+                for (long bis = Environment.TickCount64 + 16; Environment.TickCount64 < bis; Thread.Sleep(0)) Loslassen();
                 for (int i = 0; i < 4; i++)              // das Programm holt den Klick ab, solange die Tasten als losgelassen gelten
                 {
                     Thread.Sleep(12);
@@ -1307,6 +1331,9 @@ namespace Geisterhand
             try { return string.Equals(System.IO.Path.GetFullPath(pfad), Environment.ProcessPath, StringComparison.OrdinalIgnoreCase); } catch { return false; }
         }
 
+        // Programme, die sich beim Start schon einmal nach vorn gedrängelt haben. Im Vollbild öffnet Geisterhand sie nicht noch einmal.
+        static readonly HashSet<string> draengler = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
         /// <summary>Programm oder Datei öffnen, ohne das neue Fenster in den Vordergrund zu holen.</summary>
         public static string Starten(string pfad, string argumente, string ordner, bool vorn)
         {
@@ -1319,8 +1346,12 @@ namespace Geisterhand
                 using (var p = Process.Start(s)) return "Geisterhand gestartet (PID " + p.Id + "), ohne dem Nutzer den Fokus zu nehmen.";
             }
             Sperre.PruefeStart(pfad, argumente);
-            Schutz(IntPtr.Zero, "Ein Programm oder eine Datei zu öffnen");
             if (!Program.AmSchirm && Monitore.Gewaehlt() != null) EigenesFenster(ref pfad, ref argumente);
+            string kennung = pfad.Trim().Trim('"');
+            if (kennung.StartsWith("http", StringComparison.OrdinalIgnoreCase)) kennung = "http";      // jede Webadresse öffnet derselbe Browser
+            bool draengelt;
+            lock (draengler) draengelt = draengler.Contains(kennung);
+            Schutz(IntPtr.Zero, vorn ? "Etwas im Vordergrund zu öffnen" : draengelt ? "Das noch einmal zu öffnen (es hat sich beim letzten Mal nach vorn gedrängelt)" : "Ein Programm oder eine Datei zu öffnen", !vorn && !draengelt);
             string meldung = null;
             Exception fehler = null;
             var t = new Thread(() =>
@@ -1372,7 +1403,8 @@ namespace Geisterhand
                                     {
                                         verlegt.Add(f.H);
                                         neuSeit = DateTime.UtcNow;
-                                        if (Verlege(f.H, platz)) meldung += " Fenster 0x" + f.H.ToInt64().ToString("X") + " liegt auf dem Bildschirm, den der Nutzer dafür festgelegt hat.";
+                                        Verlege(f.H, platz);
+                                        if (!vorn) Sicht.Obenauf(f.H);
                                     }
                             if (!vorn && vorher != IntPtr.Zero && fg != IntPtr.Zero && fg != vorher)
                             {
@@ -1383,12 +1415,21 @@ namespace Geisterhand
                                     meldung += ok ? " Das Programm hatte sich nach vorn gedrängelt, der Fokus ist zurückgegeben."
                                                   : " Achtung: Das Programm hat den Fokus genommen und ich konnte ihn nicht zurückgeben.";
                                 zurueck = true;
+                                lock (draengler) draengler.Add(kennung);
                                 bis = DateTime.UtcNow.AddMilliseconds(500);      // kurz weiter aufpassen, manche drängeln zweimal
                                 continue;
                             }
                             if (neuSeit == null && Liste().Any(f => !bekannt.Contains(f.H))) neuSeit = DateTime.UtcNow;
                             if (!zurueck && neuSeit != null && (DateTime.UtcNow - neuSeit.Value).TotalMilliseconds > 900) break;
                             Thread.Sleep(30);
+                        }
+                        // Der Nutzer soll es sehen. Auf seinem Bildschirm für Geisterhand liegt oft schon etwas Großes, etwa das Vollbild des versteckten Bildschirms.
+                        foreach (IntPtr h in verlegt)
+                        {
+                            if (!IsWindowVisible(h) || IsIconic(h) || System.Windows.Forms.Screen.FromHandle(h).DeviceName != platz.DeviceName) continue;
+                            bool angehoben = vorn || Sicht.Obenauf(h);
+                            string stand = Sicht.Stand(h, angehoben);
+                            meldung += " Fenster 0x" + h.ToInt64().ToString("X") + " liegt auf dem Bildschirm, den der Nutzer dafür festgelegt hat" + (stand.Length > 0 ? stand : ".");
                         }
                     }
                 }
@@ -1451,7 +1492,12 @@ namespace Geisterhand
             const uint NOSIZE = 1, NOMOVE = 2, NOZORDER = 4, NOACTIVATE = 0x10;
             switch ((aktion ?? "").ToLowerInvariant())
             {
-                case "zeigen": ShowWindow(h, 4); return "Fenster wird gezeigt, ohne es nach vorn zu holen.";
+                case "zeigen":
+                    if (IsIconic(h)) ShowWindow(h, 4); else if (!IsWindowVisible(h)) ShowWindow(h, 8);      // SW_SHOWNA: Größe und Lage bleiben, auch maximiert
+                    bool angehoben = Sicht.Obenauf(h);
+                    Thread.Sleep(30);
+                    string stand = Sicht.Stand(h, angehoben);
+                    return "Fenster wird gezeigt, ohne es nach vorn zu holen" + (stand.Length == 0 || stand.StartsWith(", sichtbar", StringComparison.Ordinal) ? "." : stand);
                 case "minimieren": ShowWindow(h, 7); return "Fenster minimiert.";
                 case "schliessen": case "schließen": PostMessageW(h, 0x0010, IntPtr.Zero, IntPtr.Zero); return "Schließen angefordert.";
                 case "vorn":

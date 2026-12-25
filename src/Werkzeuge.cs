@@ -184,7 +184,7 @@ namespace Geisterhand
                     string f = S(p, "filter");
                     var z = Sperre.Verdecke(Win.Liste()).Where(x => f == null || Enthaelt(x.Titel, f) || Enthaelt(x.Prozess, f)).Select(x => x.Zeile()).ToList();
                     string grund, voll = Win.Vollbild(out grund);
-                    string kopf = voll == null ? "" : !Win.SchutzAn ? "Der Nutzer ist im Vollbild in " + voll + " (" + grund + "). Arbeiten ist erlaubt, am besten auf dem versteckten Bildschirm; nichts unnötig nach vorn holen.\n" : "Vollbild-Schutz aktiv: Der Nutzer ist in " + voll + " (" + grund + "). Lesen geht, Öffnen und alles, was ein Fenster nach vorn holen kann, wird aufgeschoben.\n";
+                    string kopf = voll == null ? "" : !Win.SchutzAn ? "Der Nutzer ist im Vollbild in " + voll + " (" + grund + "). Am besten auf dem versteckten Bildschirm arbeiten. Bei ihm gehen Lesen, Tippen, Rollen, starten und Browser-Seiten; alles, was ein Fenster nach vorn holen kann, wird aufgeschoben.\n" : "Vollbild-Schutz aktiv: Der Nutzer ist in " + voll + " (" + grund + "). Lesen geht, Öffnen und alles, was ein Fenster nach vorn holen kann, wird aufgeschoben.\n";
                     return T(kopf + (z.Count == 0 ? "Keine Fenster gefunden." : string.Join("\n", z)));
                 }
             },
@@ -363,6 +363,7 @@ namespace Geisterhand
                        "Ziel: nr, oder fenster + name (+ typ), oder nur fenster (Mitte des Fensters), oder fenster + x + y für einen bestimmten Punkt. " +
                        "Bietet das Programm keine eigene Rollfunktion (Zeichenflächen, Karten, manche Listen), dreht Geisterhand dort das Mausrad als Fensternachricht; der Mauszeiger bewegt sich nicht. " +
                        "Antwort: \"Ins Bild gerollt.\", der neue Stand, z. B. \"Gerollt (runter), Stand 40 %.\", \"Nicht gerollt\", wenn die Ansicht schon am Ende steht, oder \"Mausrad gedreht\" (dann zeigt erst lesen oder bild, ob die Ansicht gefolgt ist). " +
+                       "Ist der Nutzer im Vollbild, rollt bei ihm nur das Mausrad, weil die Rollfunktion manche Fenster nach vorn holt. " +
                        "Liegt das Element in keiner rollbaren Liste und hat keine sichtbare Fläche, kommt ein Fehler.",
                 Params = MitZiel(
                     new Param("fenster", "string", "Fenster (Handle 0x..., Programmname oder Teil des Titels). Mit name wird das Element darin gesucht; allein oder mit x und y wird im Fenster selbst gerollt (dann richtung angeben)."),
@@ -384,7 +385,7 @@ namespace Geisterhand
                 NurLesen = true,
                 Text = "Fotografiert ein einzelnes Fenster, auch wenn es verdeckt ist, und liefert ein JPEG und eine Zeile mit Größe, Verkleinerung und Lage des Ausschnitts. " +
                        "Nur nehmen, wenn lesen nichts Brauchbares liefert (Spiele, Zeichenflächen, Videos) oder es auf das Aussehen ankommt; lesen ist schneller und gibt Nummern zum Bedienen. " +
-                       "Den ganzen versteckten Bildschirm zeigt schirm aktion=bild. Verändert nichts. Ein minimiertes Fenster ist ein Fehler: erst fensteraktion aktion=zeigen. " +
+                       "Den ganzen versteckten Bildschirm zeigt schirm aktion=bild. Verändert nichts. Ein minimiertes Fenster ist ein Fehler: erst fensteraktion aktion=zeigen. Ist ein Browser ganz verdeckt, steht dabei, dass sein Bild leer oder alt sein kann. " +
                        "Punkte aus dem Bild lassen sich mit klick (x, y) anklicken.",
                 Params = new[]
                 {
@@ -406,7 +407,7 @@ namespace Geisterhand
                        "Nehmen, wenn der Nutzer das Ergebnis sehen soll. " +
                        "Für Arbeit im Hintergrund schirm aktion=start oder aktion=edge, für ein schon offenes Fenster fensteraktion. " +
                        "Vorher mit fenster nachsehen, ob das Programm schon läuft: Jeder Aufruf startet neu. Antwort: " +
-                       "\"Gestartet\", meist mit Prozessnummer und oft bevor das Fenster fertig ist: mit warten titel=... darauf warten. " +
+                       "\"Gestartet\", meist mit Prozessnummer und oft bevor das Fenster fertig ist: mit warten titel=... darauf warten. Hat der Nutzer dafür einen Bildschirm festgelegt, steht auch da, ob er das Fenster dort sieht. " +
                        "Programme für die Befehlszeile öffnen sich minimiert. " +
                        "Gibt es das Ziel nicht oder steht es auf der Sperrliste des Nutzers, kommt ein Fehler und nichts startet.",
                 Params = new[]
@@ -534,9 +535,9 @@ namespace Geisterhand
             new Werkzeug
             {
                 Name = "fensteraktion",
-                Text = "Verändert ein Fenster selbst, nicht seinen Inhalt: zeigen (ohne es nach vorn zu holen), minimieren, schließen, nach hinten legen, verschieben, Größe ändern oder nach vorn holen. vorn nur nehmen, wenn der Nutzer etwas sehen soll, denn es nimmt ihm den Fokus; lesen und druecken brauchen es nicht. " +
+                Text = "Verändert ein Fenster selbst, nicht seinen Inhalt: zeigen (legt es über die anderen, ohne ihm den Fokus zu geben), minimieren, schließen, nach hinten legen, verschieben, Größe ändern oder nach vorn holen. vorn nur nehmen, wenn der Nutzer etwas sehen soll, denn es nimmt ihm den Fokus; lesen und druecken brauchen es nicht. " +
                        "Für Knöpfe im Fenster druecken nehmen, um den versteckten Bildschirm ganz zu leeren schirm aktion=aufraeumen. " +
-                       "Antwort: eine Zeile, was veranlasst wurde. schliessen wirkt wie das X: " +
+                       "Antwort: eine Zeile, was veranlasst wurde, bei zeigen auch, wenn das Fenster verdeckt bleibt. schliessen wirkt wie das X: " +
                        "Das Programm kann nach dem Speichern fragen und offen bleiben, deshalb mit fenster nachsehen. " +
                        "Passt kein Fenster oder mehr als eins, kommt ein Fehler mit den Fenstern zur Auswahl und nichts ändert sich.",
                 Params = new[]

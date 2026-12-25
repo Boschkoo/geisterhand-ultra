@@ -1740,8 +1740,8 @@ namespace Geisterhand
                 Sprache.T("Du meldest dich selbst an und schließt das Fenster wieder. Ab dann ist auch die KI dort angemeldet. ") +
                 Sprache.T("Dein Passwort sieht Geisterhand dabei nicht, und die KI füllt nie Passwortfelder aus."));
             Frage(Sprache.T("Stört mich die KI beim Spielen oder im Vollbild?"),
-                Sprache.T("Normalerweise nicht: Sie arbeitet im Hintergrund weiter, und drängt sich ein Programm nach vorn, bekommst du dein Fenster sofort zurück. ") +
-                Sprache.T("Willst du ganz sicher Ruhe, schalte unter „Einstellungen“ ein, dass die KI im Vollbild stillhält. ") +
+                Sprache.T("Nein, das soll nicht passieren: Solange du im Vollbild bist, unterlässt sie bei dir alles, was ein Fenster nach vorn holen kann. Auf dem versteckten Bildschirm arbeitet sie weiter. ") +
+                Sprache.T("Fenster öffnen darf sie, ohne Fokus und nie über deinem Spiel. Soll auch das unterbleiben, schalte unter „Einstellungen“ ein, dass die KI im Vollbild stillhält. ") +
                 Sprache.T("Was sie dann nicht tun darf, steht im Verlauf als aufgeschoben (zwei Balken)."));
             Frage(Sprache.T("Warum springt manchmal kurz ein Fenster nach vorn?"),
                 Sprache.T("Einige Programme holen sich selbst nach vorn, wenn in ihnen ein Menü aufgeht. Geisterhand gibt dir das Fenster, in dem du gerade warst, sofort zurück."));
