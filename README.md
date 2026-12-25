@@ -6,6 +6,8 @@
 
 [Deutsche Fassung](README.de.md) · [Changelog](CHANGELOG.md) · [Security](SECURITY.md)
 
+[![Geisterhand Ultra MCP server – quality and maintenance score on Glama](https://glama.ai/mcp/servers/Boschkoo/geisterhand-ultra/badges/score.svg)](https://glama.ai/mcp/servers/Boschkoo/geisterhand-ultra)
+
 ![You play on your screen while the AI fills in a spreadsheet on its hidden screen](docs/demo.gif)
 
 Geisterhand ("ghost hand") gives your AI an invisible Windows desktop of its own. There it opens programs and websites, reads buttons and fields as text, clicks and types. You keep playing or working undisturbed. It works with Claude and other AI apps that support MCP.

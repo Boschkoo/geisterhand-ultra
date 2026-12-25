@@ -6,6 +6,8 @@
 
 [English version](README.md) · [Änderungsverlauf](CHANGELOG.md) · [Sicherheit](SECURITY.md)
 
+[![Geisterhand Ultra bei Glama – Bewertung von Qualität und Pflege](https://glama.ai/mcp/servers/Boschkoo/geisterhand-ultra/badges/score.svg)](https://glama.ai/mcp/servers/Boschkoo/geisterhand-ultra)
+
 ![Du spielst auf deinem Bildschirm, die KI füllt auf ihrem versteckten Bildschirm eine Tabelle aus](docs/demo.gif)
 
 Geisterhand gibt deiner KI einen eigenen, unsichtbaren Windows-Desktop. Dort öffnet sie Programme und Websites, liest Knöpfe und Felder als Text, klickt und tippt. Du spielst oder arbeitest ungestört weiter. Es läuft mit Claude und anderen KI-Anwendungen, die MCP können.
