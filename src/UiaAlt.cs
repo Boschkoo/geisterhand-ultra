@@ -164,6 +164,32 @@ namespace Geisterhand
             return false;
         }
 
+        // Je Fenster: Ließ es sich trotz eines stummen Teils ganz lesen? Dann kostet die Nachfrage nur Zeit und entfällt.
+        class Stumm { public bool Egal; public long Wann; }
+        static readonly Dictionary<IntPtr, Stumm> stumme = new Dictionary<IntPtr, Stumm>();
+
+        static bool StummEgal(IntPtr h)
+        {
+            Stumm s;
+            lock (stumme) return stumme.TryGetValue(h, out s) && s.Egal;
+        }
+
+        /// <summary>Hat ein stummes Teil das Lesen eben erst aufgehalten, wird es eine Minute lang nicht noch einmal versucht.</summary>
+        static bool StummUnbekannt(IntPtr h)
+        {
+            Stumm s;
+            lock (stumme) return !stumme.TryGetValue(h, out s) || Environment.TickCount64 - s.Wann > 60000;
+        }
+
+        static void MerkeStumm(IntPtr h, bool? egal)
+        {
+            lock (stumme)
+            {
+                if (stumme.Count > 64) stumme.Clear();
+                if (egal == null) stumme.Remove(h); else stumme[h] = new Stumm { Egal = egal.Value, Wann = Environment.TickCount64 };
+            }
+        }
+
         /// <summary>Teilfenster, die in einem anderen Programmfaden leben als das Fenster darum und gerade nicht antworten.</summary>
         static HashSet<IntPtr> StummeTeile(IntPtr h)
         {

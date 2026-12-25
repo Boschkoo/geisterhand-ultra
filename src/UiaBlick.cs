@@ -273,7 +273,7 @@ namespace Geisterhand
                 if (baum == null)
                 {
                     var uhr = System.Diagnostics.Stopwatch.StartNew();
-                    Win.Wach(fenster, (uint)zeitMs, true);
+                    if (seit > 0) Win.Wach(fenster, (uint)zeitMs, true); else Win.Wach(fenster);      // vor einem Schritt gilt die kurze Frist
                     IntPtr f;
                     baum = HoleBaum(fenster, 0, new List<int>(), (int)Math.Max(500, zeitMs - uhr.ElapsedMilliseconds), 0, out f, out _);
                 }

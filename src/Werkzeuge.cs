@@ -220,7 +220,7 @@ namespace Geisterhand
                     if (B(p, "texterkennung"))
                     {
                         if (unter > 0 || S(p, "typ") != null || B(p, "geaendert")) throw new Exception("texterkennung geht nur für ein ganzes Fenster: fenster angeben, dazu höchstens suche und max.");
-                        Win.Wach(h);
+                        Win.Wach(h, (uint)Zeit(p), true);
                         return T(Texterkennung.Lesen(h, S(p, "suche"), I(p, "max", 250)));
                     }
                     if (B(p, "geaendert"))
@@ -574,9 +574,11 @@ namespace Geisterhand
                 throw new Exception("warten braucht entweder titel oder fenster zusammen mit suche (oder typ).");
             var ende = DateTime.UtcNow.AddSeconds(sek);
             var start = DateTime.UtcNow;
+            string stumm = null;      // Das Programm ist gerade beschäftigt: Dann ist offen, ob das Gesuchte da ist, und gewartet wird bis zur eigenen Frist.
             while (true)
             {
                 Program.StoppPruefen();
+                stumm = null;
                 bool da = false;
                 string info = "";
                 if (titel != null)
@@ -591,14 +593,19 @@ namespace Geisterhand
                     try { h = Win.Finde(fenster); } catch { }
                     if (h != IntPtr.Zero)
                     {
-                        try { da = Uia.Zaehle(h, suche, typ, 8000) > 0; } catch (TimeoutException) { }
-                        if (da && !weg) info = Uia.Lesen(h, 0, suche, typ, true, 8, 8000);
+                        try
+                        {
+                            da = Uia.Zaehle(h, suche, typ, 8000) > 0;
+                            if (da && !weg) info = Uia.Lesen(h, 0, suche, typ, true, 8, 8000);
+                        }
+                        catch (TimeoutException) { stumm = "Das Programm hat zuletzt nicht rechtzeitig geantwortet."; }
+                        catch (HaengtException x) { stumm = x.Message; }
                     }
                 }
                 string dauer = (DateTime.UtcNow - start).TotalSeconds.ToString("0.#", CultureInfo.InvariantCulture) + " s";
-                if (da != weg) return T(weg ? "Verschwunden nach " + dauer + "." : "Da nach " + dauer + ":\n" + info);
+                if (stumm == null && da != weg) return T(weg ? "Verschwunden nach " + dauer + "." : "Da nach " + dauer + ":\n" + info);
                 if (DateTime.UtcNow > ende)
-                    return new Ergebnis { Fehler = true, Text = "Zeit abgelaufen (" + sek + " s): " + (weg ? "ist immer noch da." : "ist nicht erschienen.") + (weg ? "" : FensterHinweis(titel ?? fenster, titel != null)) };
+                    return new Ergebnis { Fehler = true, Text = "Zeit abgelaufen (" + sek + " s): " + (weg ? (stumm == null ? "ist immer noch da." : "ob es weg ist, ließ sich nicht sehen.") : "ist nicht erschienen.") + (stumm != null ? " " + stumm : weg ? "" : FensterHinweis(titel ?? fenster, titel != null)) };
                 Thread.Sleep(350);
             }
         }

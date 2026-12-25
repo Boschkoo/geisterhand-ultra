@@ -210,6 +210,9 @@ namespace Gh
             Action<string> traege = s => BeginInvoke((Action)(() => Setze("Traege", s)));
             var l1 = Neu(new Button(), "Traeges Fenster", 420, 154, 160, 28); l1.Click += (o, a) => { Setze("Traege", "0"); Traegfenster.Zeige("GH Traege", 1, 1200, traege); };
             var l2 = Neu(new Button(), "Sehr traeges Fenster", 420, 188, 160, 28); l2.Click += (o, a) => { Setze("Traege", "0"); Traegfenster.Zeige("GH Sehr traege", 4, 1500, traege); };
+            // Erst anderthalb Sekunden später: Bis dahin ist die Antwort auf den Knopfdruck selbst schon da.
+            var bz = new System.Windows.Forms.Timer { Interval = 1500 }; bz.Tick += (o, a) => { bz.Stop(); Thread.Sleep(4000); };
+            var be = Neu(new Button(), "Kurz beschaeftigt", 420, 222, 160, 28); int bn = 0; be.Click += (o, a) => { Setze("Traege", "beschaeftigt " + (++bn)); bz.Start(); };
             Neu(new AltesTeil { Melde = s => Setze("Alt", s) }, "Altes Teil", 20, 230, 120, 50);
             Neu(new Zugfeld { Melde = s => Setze("Zug", s) }, "Zugfeld", 20, 300, 300, 120);
             Neu(new Ablegefeld { Melde = s => Setze("Ablage", s) }, "Ablegefeld", 350, 300, 200, 120);

@@ -437,7 +437,8 @@ namespace Geisterhand
             return Loese(nr, out hwnd, out vater);
         }
 
-        static AutomationElement Loese(int nr, out IntPtr hwnd, out AutomationElement vater)
+        /// <param name="geduldMs">Mehr als 0 = es wird nur gelesen: So lange darf das Programm beschäftigt sein. Sonst gilt die kurze Frist für Schritte.</param>
+        static AutomationElement Loese(int nr, out IntPtr hwnd, out AutomationElement vater, int geduldMs = 0)
         {
             if (nr <= 0) throw new Exception("Es fehlt die Angabe nr (Nummer aus der Ausgabe von lesen).");
             var r = Refs.Hole(nr);
@@ -446,7 +447,7 @@ namespace Geisterhand
             if (!Win.IsWindow(h)) throw new Exception("Das Fenster zu Nummer " + nr + " gibt es nicht mehr.");
             Sperre.Pruefe(h);
             Program.Ziel = h;
-            Win.Wach(h);
+            if (geduldMs > 0) Win.Wach(h, (uint)geduldMs, true); else Win.Wach(h);
             var f = MitZeit(() => Finden(h, nr, r), 9000, "Element suchen");
             // Im Fenster kann ein Teil eines anderen Programms stecken: Auch für den gilt die Sperrliste.
             if (f.Teilfenster != IntPtr.Zero && f.Teilfenster != h) Sperre.Pruefe(f.Teilfenster);
@@ -720,31 +721,42 @@ namespace Geisterhand
             vater = null;
             AutomationElement start;
             fenster = hwnd;
+            var gewartetMs = System.Diagnostics.Stopwatch.StartNew();
             if (unter > 0)
             {
-                start = Loese(unter, out fenster, out vater);
+                start = Loese(unter, out fenster, out vater, Math.Max(2000, zeitMs));
                 basis.AddRange(Refs.Hole(unter).Pfad);
             }
             else
             {
                 var h = hwnd;
-                Win.Wach(h, (uint)Math.Max(2000, zeitMs / 6));      // wer mit zeit mehr Geduld verlangt, bekommt sie auch hier
+                Win.Wach(h, (uint)Math.Max(2000, zeitMs), true);      // beim Start oder einer großen Datei ist ein Programm auch einmal länger beschäftigt
                 start = MitZeit(() => AutomationElement.FromHandle(h), 5000, "Fenster öffnen");
             }
+            if (gewartetMs.ElapsedMilliseconds > 500) zeitMs = (int)Math.Max(1500, zeitMs - gewartetMs.ElapsedMilliseconds);      // die Frist gilt für beides zusammen
             var ganz = LeseAnfrage();
             var ebene = EbeneAnfrage();
-            Elem baum;
+            Elem baum = null;
             // Hängt ein eingebettetes Teil, käme der ganze Baum nie zustande: gleich einzeln lesen, statt erst die volle Zeit abzuwarten.
-            if (teilweise && unter <= 0 && HatStummeTeile(hwnd))
+            if (teilweise && unter <= 0 && !StummEgal(hwnd) && HatStummeTeile(hwnd))
             {
-                baum = BaueTeilweise(start, ebene, out offen);
-                if (baum != null && offen > 0) { Beschrifte(baum); return baum; }
-                offen = 0;      // es antwortet wieder: ganz gewöhnlich lesen
+                // Manches Teil antwortet nie und stört trotzdem nicht. Das zeigt nur der Versuch, einmal je Fenster und mit kurzer Frist.
+                if (StummUnbekannt(hwnd))
+                    try { baum = BaueGemessen(start, ganz, ebene, Math.Min(zeitMs, 3000)); MerkeStumm(hwnd, true); }
+                    catch (TimeoutException) { Program.StoppPruefen(); MerkeStumm(hwnd, false); }
+                if (baum == null)
+                {
+                    baum = BaueTeilweise(start, ebene, out offen);
+                    if (baum != null && offen > 0) { Beschrifte(baum); return baum; }
+                    offen = 0;      // es antwortet wieder: ganz gewöhnlich lesen
+                    baum = null;
+                }
             }
-            try { baum = BaueGemessen(start, ganz, ebene, zeitMs); }
+            try { if (baum == null) baum = BaueGemessen(start, ganz, ebene, zeitMs); }
             catch (TimeoutException) when (teilweise)
             {
                 Program.StoppPruefen();
+                if (unter <= 0) MerkeStumm(hwnd, null);      // vielleicht hängt jetzt doch ein Teil: beim nächsten Mal wieder nachfragen
                 baum = BaueTeilweise(start, ebene, out offen);
                 if (baum == null) throw;
                 offen = Math.Max(1, offen);
@@ -1025,6 +1037,7 @@ namespace Geisterhand
                 Program.StoppPruefen();      // auch das Warten auf ein Element endet, sobald der Nutzer anhält oder die KI-Anwendung abbricht
                 var basis = new List<int>();
                 IntPtr fenster;
+                Win.Wach(hwnd);      // gesucht wird für einen Schritt: Da gilt die kurze Frist
                 var baum = HoleBaum(hwnd, 0, basis, 10000, 3, out fenster, out _);
                 MerkeStand(fenster, baum, bauMs, true);      // der Stand vor dem Schritt, falls das Fenster noch nie gelesen wurde
                 Kandidat best = null;
@@ -1488,7 +1501,7 @@ namespace Geisterhand
         public static string Text(int nr, int max)
         {
             IntPtr hwnd;
-            var e = Loese(nr, out hwnd);
+            var e = Loese(nr, out hwnd, out _, 12000);
             var c = e.Current;
             int pw = Passwort(e);
             if (pw == 1) return "‹Passwort – wird nicht gelesen›";

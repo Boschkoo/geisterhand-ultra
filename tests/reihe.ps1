@@ -973,6 +973,35 @@ function PruefeTraege {
     [void](Rufe 'fensteraktion' @{ fenster = $w; aktion = 'schliessen' })
 }
 
+# Ein Programm, das gerade startet oder eine große Datei lädt, nimmt einige Sekunden lang nichts an. Wer nur liest, wartet das ab; ein Schritt kommt früh mit einem Fehler zurück.
+function PruefeBeschaeftigt {
+    $vorher = Stand2 'Geklickt'
+    foreach ($v in 'lesen', 'warten', 'weg', 'druecken') {
+        [void](Rufe 'druecken' (Ziel2 'Kurz beschaeftigt' $null))
+        Start-Sleep -Milliseconds 1700
+        $t = [Diagnostics.Stopwatch]::StartNew()
+        if ($v -eq 'lesen') {
+            $r = Rufe 'lesen' @{ fenster = $script:H2 }
+            Pruefe 'lesen wartet ab, bis ein beschäftigtes Programm wieder antwortet' ((-not $r.Fehler) -and $r.Text -match 'Button "Harmlos"' -and $t.ElapsedMilliseconds -gt 1000) ('nach ' + $t.ElapsedMilliseconds + ' ms; ' + $r.Text)
+        }
+        elseif ($v -eq 'warten') {
+            $r = Rufe 'warten' @{ fenster = $script:H2; suche = 'Harmlos'; sekunden = 15 }
+            Pruefe 'warten gibt bei einem beschäftigten Programm nicht vor seiner Zeit auf' ((-not $r.Fehler) -and $r.Text -match '^Da nach' -and $t.ElapsedMilliseconds -gt 1000) ('nach ' + $t.ElapsedMilliseconds + ' ms; ' + $r.Text)
+        }
+        elseif ($v -eq 'weg') {
+            $r = Rufe 'warten' @{ fenster = $script:H2; suche = 'Harmlos'; weg = $true; sekunden = 1 }
+            Pruefe 'warten mit weg hält ein beschäftigtes Programm nicht für verschwunden' ($r.Fehler -and $r.Text -match '^Zeit abgelaufen') ('nach ' + $t.ElapsedMilliseconds + ' ms; ' + $r.Text)
+        }
+        else {
+            $r = Rufe 'druecken' (Ziel2 'Harmlos' $null)
+            $ms = $t.ElapsedMilliseconds
+            Start-Sleep -Milliseconds 3500
+            $ist = Stand2 'Geklickt'
+            Pruefe 'ein Schritt wartet nicht so lange und wird nicht ausgeführt' ($r.Fehler -and $r.Text -match '\[(Art|Kind): programm_haengt' -and $ms -lt 3500 -and $ist -eq $vorher) ('nach ' + $ms + ' ms, Geklickt ist "' + $ist + '"; ' + $r.Text)
+        }
+    }
+}
+
 function PruefeDialoge {
     $r = Rufe 'druecken' (Ziel2 'Modal oeffnen' $null)
     $d = Handle 'GH Frage offen' 5
@@ -1081,12 +1110,12 @@ function PruefeTeilantwort {
 # Ganz am Ende: Danach reagiert das Testfenster einige Sekunden lang nicht.
 function PruefeHaenger {
     [void](Rufe 'druecken' (Ziel 'Haenger' 'Button' $null))
-    # Windows selbst merkt es erst nach fünf Sekunden. Schon vorher gibt es keinen langen Leerlauf und keine leere Antwort.
+    # Windows selbst merkt es erst nach fünf Sekunden. Ein Schritt kommt schon vorher zurück, ohne dass etwas ausgeführt wird.
     Start-Sleep -Milliseconds 500
     $t = [Diagnostics.Stopwatch]::StartNew()
-    $r = Rufe 'lesen' @{ fenster = $script:H }
+    $r = Rufe 'druecken' (Ziel 'Zaehlen' 'Button' @{ wartezeit = 1 })
     $ms = $t.ElapsedMilliseconds
-    Pruefe 'ein Programm, das gerade nicht antwortet, wird nach zwei Sekunden gemeldet' ($r.Fehler -and $r.Text -match '\[(Art|Kind): programm_haengt' -and $ms -lt 3500) ('nach ' + $ms + ' ms; ' + $r.Text)
+    Pruefe 'ein Schritt in einem Programm, das gerade nicht antwortet, wird nach zwei Sekunden gemeldet' ($r.Fehler -and $r.Text -match '\[(Art|Kind): programm_haengt' -and $ms -lt 3500) ('nach ' + $ms + ' ms; ' + $r.Text)
     Start-Sleep -Milliseconds ([int][Math]::Max(0, 5700 - $ms))
     $t = [Diagnostics.Stopwatch]::StartNew()
     $r = Rufe 'lesen' @{ fenster = $script:H }
@@ -1108,7 +1137,7 @@ try {
     # Jede Gruppe für sich: Stolpert eine, laufen die anderen trotzdem. Hängt Geisterhand, ist Schluss.
     foreach ($gruppe in 'PruefeFestigkeit', 'PruefeElemente', 'PruefePasswort', 'PruefeMenues', 'PruefeTabelle', 'PruefeAenderungen', 'PruefeErwartung', 'PruefeLeerlauf',
                         'PruefeRollenTasten', 'PruefeSchutz', 'PruefeDanach', 'PruefeNummern', 'PruefeSeite', 'PruefeTabellenseite', 'PruefeProtokoll',
-                        'StarteZweites', 'PruefeRueckfrage', 'PruefeTexterkennung', 'PruefeAlteTeile', 'PruefeTraege', 'PruefeDialoge', 'PruefeEinfuegen', 'PruefeZiehen', 'PruefeTeilantwort') {
+                        'StarteZweites', 'PruefeRueckfrage', 'PruefeTexterkennung', 'PruefeAlteTeile', 'PruefeTraege', 'PruefeBeschaeftigt', 'PruefeDialoge', 'PruefeEinfuegen', 'PruefeZiehen', 'PruefeTeilantwort') {
         if ($nur -ne '' -and $gruppe -ne 'StarteZweites' -and ($nur -split ',') -notcontains $gruppe) { continue }
         try { & $gruppe } catch { Pruefe $gruppe $false $_.Exception.Message; if ($haengt -or $zu -or $_.Exception.Message -match 'angehalten') { throw 'Reihe vorzeitig beendet.' } }
     }
