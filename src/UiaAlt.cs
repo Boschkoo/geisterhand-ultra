@@ -339,7 +339,11 @@ namespace Geisterhand
             if (c.ControlType != ControlType.ComboBox || h == IntPtr.Zero) return null;
             string k = Win.Klasse(h).ToUpperInvariant();
             if (!k.Contains("COMBOBOX") || k.Contains("COMBOBOXEX")) return null;
-            bool nurListe = (Win.GetWindowLongW(h, -16) & 3) == 3;                                         // CBS_DROPDOWNLIST
+            int stil = Win.GetWindowLongW(h, -16);
+            bool nurListe = (stil & 3) == 3;                                                               // CBS_DROPDOWNLIST
+            // Zeichnet das Programm die Einträge selbst und führt keine Texte dazu (CBS_OWNERDRAW… ohne CBS_HASSTRINGS), liefert Windows statt des Texts
+            // nur eine Zahl des Programms. Dann ist hier nichts zu vergleichen: der gewöhnliche Weg.
+            if ((stil & 0x30) != 0 && (stil & 0x200) == 0) return null;
             int anzahl = Frage(h, 0x0146, 0);                                                              // CB_GETCOUNT
             if (anzahl <= 0) return null;
             var alle = new List<string>();
