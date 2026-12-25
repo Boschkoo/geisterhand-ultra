@@ -194,11 +194,13 @@ try {
     $offen = [Gh.Lage]::FindWindowW([IntPtr]::Zero, (Split-Path $probeOrdner -Leaf))
     if ($offen -eq [IntPtr]::Zero) { $offen = [Gh.Lage]::FindWindowW([IntPtr]::Zero, (Split-Path $probeOrdner -Leaf) + ' - Explorer') }
     if ($offen -eq [IntPtr]::Zero) { $offen = [Gh.Lage]::FindWindowW([IntPtr]::Zero, (Split-Path $probeOrdner -Leaf) + ' – Datei-Explorer') }
-    Schreib ('Messung, Ordner vom versteckten Bildschirm aus geöffnet: beim Nutzer aufgegangen: ' + ($offen -ne [IntPtr]::Zero) + '; Wechsel: ' + (Kurz (@(Mitschrift | Select-Object -Skip $vor) -join '; ')))
+    $ordnerDort = [regex]::Match((Rufe 'schirm' @{ aktion = 'fenster' }).Text, '(?m)^(0x[0-9A-Fa-f]+) \S+ "' + [regex]::Escape((Split-Path $probeOrdner -Leaf)))
+    Schreib ('Messung, Ordner vom versteckten Bildschirm aus geöffnet: beim Nutzer aufgegangen: ' + ($offen -ne [IntPtr]::Zero) + ', auf dem versteckten: ' + $ordnerDort.Success + '; Wechsel: ' + (Kurz (@(Mitschrift | Select-Object -Skip $vor) -join '; ')))
 
     # Gegenprobe: Merkt die Mitschrift es überhaupt? Ohne Vollbild darf „vorn“ ein Fenster holen, und genau das muss dort stehen.
     [IO.File]::WriteAllText($wache + '.klein', '')
     Start-Sleep -Milliseconds 700
+    if ($ordnerDort.Success) { [void](Rufe 'fensteraktion' @{ fenster = $ordnerDort.Groups[1].Value; aktion = 'schliessen' }) }
     if ($offen -ne [IntPtr]::Zero) { [void](Rufe 'fensteraktion' @{ fenster = ('0x' + $offen.ToInt64().ToString('X')); aktion = 'schliessen' }) }
     if ($edge) {
         $vor = @(Mitschrift).Count

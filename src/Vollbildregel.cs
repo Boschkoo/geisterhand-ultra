@@ -7,7 +7,8 @@
 // Warum nicht „machen und den Fokus zurückgeben“: Ein Spiel im Vollbild ist nach einem Augenblick im Hintergrund schon minimiert.
 // Warum nicht „machen, aber ohne Fokus“: Ob ein Programm nach vorn kommt, entscheidet es selbst. Von außen lässt sich das nicht sicher verhindern.
 // Sicher ist nur ein anderer Windows-Schreibtisch, und das ist der versteckte Bildschirm. Fensternachrichten kommen von dort nicht zum Nutzer (gemessen).
-// Eine Lücke hat auch er: Bittet ein Programm Windows, einen Ordner, eine Mailadresse oder eine Store-App zu öffnen, geht das beim Nutzer auf.
+// Eine Lücke kann auch er haben: Bittet ein Programm Windows, eine Mailadresse oder eine Store-App zu öffnen, geht das womöglich beim Nutzer auf.
+// Ein Ordner blieb beim Messen auf dem versteckten Bildschirm (25.12.2026), Mail und Store-Apps sind nicht gemessen.
 // Deshalb gilt die Umkehr dort ebenso: Im Vollbild ist nur der eigene Edge erlaubt, und darin nur, was in der Webseite bleibt.
 using System;
 using System.Collections.Generic;
@@ -29,8 +30,8 @@ namespace Geisterhand
         static readonly HashSet<string> ErlaubtAmSchirm = new HashSet<string> { "edge", "fenster", "bild", "aufraeumen", "aufräumen", "stop", "" };
 
         /// <summary>
-        /// Auf dem versteckten Bildschirm bedient Geisterhand so lange nur den eigenen Edge. Grund: Ordner, Mailadressen und Apps aus dem Microsoft Store
-        /// öffnet nicht das Programm, in dem gedrückt wurde, sondern Windows, und zwar beim Nutzer. Ein Knopf in einem beliebigen Programm kann so etwas
+        /// Auf dem versteckten Bildschirm bedient Geisterhand so lange nur den eigenen Edge. Grund: Mailadressen und Apps aus dem Microsoft Store
+        /// öffnet nicht das Programm, in dem gedrückt wurde, sondern Windows, womöglich beim Nutzer. Ein Knopf in einem beliebigen Programm kann so etwas
         /// auslösen, ohne dass man es ihm ansieht. Im Browser sieht man es: an der Adresse des Links und daran, ob ein Knopf zur Seite gehört.
         /// </summary>
         static readonly HashSet<string> ErlaubtImEdge = new HashSet<string> { "druecken", "schreiben", "tasten", "klick", "rollen", "fensteraktion" };
