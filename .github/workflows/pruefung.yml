@@ -64,7 +64,8 @@ jobs:
         run: |
           $exe = (Get-ChildItem bau -Recurse -Filter geisterhand.exe | Select-Object -First 1).FullName
           $version = Split-Path (Split-Path $exe) -Leaf
-          powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\reihe.ps1 -exe $exe -version $version -ergebnis "$PWD\ergebnis.txt" -nur "$env:TEIL"
+          $mehr = @(if ($env:TEIL) { '-nur', $env:TEIL })
+          powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\reihe.ps1 -exe $exe -version $version -ergebnis "$PWD\ergebnis.txt" @mehr
           $code = $LASTEXITCODE
           # Das Ergebnis steht als Hinweis am Lauf: So ist es ohne Anmeldung zu lesen.
           $alle = @(Get-Content -LiteralPath .\ergebnis.txt -Encoding UTF8)
