@@ -4,6 +4,7 @@
   "title": "Geisterhand Ultra",
   "description": "Hidden Windows desktop for your AI. Reports what changed after each step, protects passwords.",
   "version": "0.14.0",
+  "websiteUrl": "https://geisterhand.tech",
   "repository": { "url": "https://github.com/Boschkoo/geisterhand-ultra", "source": "github" },
   "packages": [
     {

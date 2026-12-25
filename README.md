@@ -4,7 +4,7 @@
 
 **Give your AI assistant its own hidden Windows screen, and keep your mouse, keyboard and game to yourself.**
 
-[Deutsche Fassung](README.de.md) · [Changelog](CHANGELOG.md) · [Security](SECURITY.md)
+[Deutsche Fassung](README.de.md) · [geisterhand.tech](https://geisterhand.tech/) · [Changelog](CHANGELOG.md) · [Security](SECURITY.md)
 
 [![Geisterhand Ultra MCP server – quality and maintenance score on Glama](https://glama.ai/mcp/servers/Boschkoo/geisterhand-ultra/badges/score.svg)](https://glama.ai/mcp/servers/Boschkoo/geisterhand-ultra)
 
@@ -12,7 +12,7 @@
 
 Geisterhand ("ghost hand") gives your AI an invisible Windows desktop of its own. There it opens programs and websites, reads buttons and fields as text, clicks and types. You keep playing or working undisturbed. It works with Claude and other AI apps that support MCP.
 
-Geisterhand Ultra continues [Geisterhand](https://github.com/Boschkoo/geisterhand) ([geisterhand.tech](https://geisterhand.tech/)) and starts with version 0.14.0. It is faster, tells the AI after every step exactly what changed, and protects passwords and access keys from the start. It is new and has only been tested on one PC with Windows 11 so far. If something does not work, please [open an issue](https://github.com/Boschkoo/geisterhand-ultra/issues).
+Geisterhand Ultra is the successor of the [first Geisterhand](https://github.com/Boschkoo/geisterhand) and starts with version 0.14.0. It is faster, tells the AI after every step exactly what changed, and protects passwords and access keys from the start. It is new and has only been tested on one PC with Windows 11 so far. If something does not work, please [open an issue](https://github.com/Boschkoo/geisterhand-ultra/issues).
 
 ## New in 0.14.0
 

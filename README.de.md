@@ -4,7 +4,7 @@
 
 **Gib deinem KI-Assistenten einen eigenen, versteckten Windows-Bildschirm. Maus, Tastatur und Spiel bleiben bei dir.**
 
-[English version](README.md) · [Änderungsverlauf](CHANGELOG.md) · [Sicherheit](SECURITY.md)
+[English version](README.md) · [geisterhand.tech](https://geisterhand.tech/) · [Änderungsverlauf](CHANGELOG.md) · [Sicherheit](SECURITY.md)
 
 [![Geisterhand Ultra bei Glama – Bewertung von Qualität und Pflege](https://glama.ai/mcp/servers/Boschkoo/geisterhand-ultra/badges/score.svg)](https://glama.ai/mcp/servers/Boschkoo/geisterhand-ultra)
 
@@ -12,7 +12,7 @@
 
 Geisterhand gibt deiner KI einen eigenen, unsichtbaren Windows-Desktop. Dort öffnet sie Programme und Websites, liest Knöpfe und Felder als Text, klickt und tippt. Du spielst oder arbeitest ungestört weiter. Es läuft mit Claude und anderen KI-Anwendungen, die MCP können.
 
-Geisterhand Ultra ist die Weiterentwicklung von [Geisterhand](https://github.com/Boschkoo/geisterhand) ([geisterhand.tech](https://geisterhand.tech/)) und beginnt mit Version 0.14.0. Sie ist schneller, sagt der KI nach jedem Schritt genau, was sich geändert hat, und schützt Passwörter und Zugangsschlüssel von vornherein. Sie ist neu und bisher nur auf einem PC mit Windows 11 getestet. Wenn etwas nicht klappt, [melde es bitte](https://github.com/Boschkoo/geisterhand-ultra/issues).
+Geisterhand Ultra ist der Nachfolger des [ersten Geisterhand](https://github.com/Boschkoo/geisterhand) und beginnt mit Version 0.14.0. Sie ist schneller, sagt der KI nach jedem Schritt genau, was sich geändert hat, und schützt Passwörter und Zugangsschlüssel von vornherein. Sie ist neu und bisher nur auf einem PC mit Windows 11 getestet. Wenn etwas nicht klappt, [melde es bitte](https://github.com/Boschkoo/geisterhand-ultra/issues).
 
 ## Neu in 0.14.0
 
