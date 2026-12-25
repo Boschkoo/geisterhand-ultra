@@ -96,7 +96,7 @@ Unter Linux startet der MCP-Anschluss zwar, aber nur, damit Verzeichnisse seine 
 
 ## Prüfen
 
-`tests\reihe.ps1` bedient zwei eigene Testfenster und zwei Testseiten auf dem versteckten Bildschirm und prüft dabei jedes Werkzeug, die Änderungsmeldungen, Schwärzen, Grundschutz, Rückfrage, Texterkennung und das Verhalten bei Fehlern: 189 Prüfungen in gut fünf Minuten. Der versteckte Bildschirm muss dafür leer sein.
+`tests\reihe.ps1` bedient zwei eigene Testfenster und zwei Testseiten auf dem versteckten Bildschirm und prüft dabei jedes Werkzeug, die Änderungsmeldungen, Schwärzen, Grundschutz, Rückfrage, Texterkennung und das Verhalten bei Fehlern: 215 Prüfungen in rund sieben Minuten. Der versteckte Bildschirm muss dafür leer sein.
 
 ```
 powershell -ExecutionPolicy Bypass -File tests\reihe.ps1 -exe C:\Pfad\zu\geisterhand.exe -version 0.15.0

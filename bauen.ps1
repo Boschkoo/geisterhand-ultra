@@ -54,7 +54,7 @@ try {
     'Schwärzen geprüft: in Ordnung'
 
     if (-not $OhneTests) {
-        'prüfe mit tests\reihe.ps1 (rund fünf Minuten)'
+        'prüfe mit tests\reihe.ps1 (rund sieben Minuten)'
         $ergebnis = Join-Path $ordner 'reihe.txt'
         if (Test-Path -LiteralPath $ergebnis) { Remove-Item -LiteralPath $ergebnis -Force }
         $code = Starte $shell @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $PSScriptRoot 'tests\reihe.ps1'), '-exe', $exe, '-version', $version, '-ergebnis', $ergebnis) (Join-Path $ordner 'ausgabe.txt')
