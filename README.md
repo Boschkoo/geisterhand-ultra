@@ -152,6 +152,17 @@ Claude Code asks where `geisterhand.exe` is.
 
 Of the original Geisterhand: [30 seconds](https://github.com/Boschkoo/geisterhand/raw/main/video/geisterhand-short.mp4) · [full version, 98 seconds](https://github.com/Boschkoo/geisterhand/raw/main/video/geisterhand.mp4)
 
+## Where the ideas come from
+
+Geisterhand Ultra learned from 25 open projects for computer control. It took ideas, not source code: everything is written anew to fit the hidden screen. Thanks to everyone who shows their work in the open.
+
+- **Reporting what changed and checking that a step worked:** [trycua/cua](https://github.com/trycua/cua), [vercel-labs/agent-desktop](https://github.com/vercel-labs/agent-desktop), [NVIDIA/NOCA](https://github.com/NVIDIA/NOCA), [mediar-ai/terminator](https://github.com/mediar-ai/terminator), [microsoft/playwright-mcp](https://github.com/microsoft/playwright-mcp), [sbroenne/mcp-windows](https://github.com/sbroenne/mcp-windows), [browser-use/browser-use](https://github.com/browser-use/browser-use)
+- **Not running in circles:** [saadkamal/opensky](https://github.com/saadkamal/opensky), [lymvista/DeskDive](https://github.com/lymvista/DeskDive)
+- **Tables, long lists and programs that hang:** [FlaUI/FlaUI](https://github.com/FlaUI/FlaUI), [CursorTouch/Windows-MCP](https://github.com/CursorTouch/Windows-MCP)
+- **Mouse wheel and keys without the real mouse:** [AutoHotkey/AutoHotkey](https://github.com/AutoHotkey/AutoHotkey), [walidboulanouar/freefall](https://github.com/walidboulanouar/freefall)
+- **Blocking password managers, blacking out secrets:** [walidboulanouar/freefall](https://github.com/walidboulanouar/freefall), [screenpipe/screenpipe](https://github.com/screenpipe/screenpipe)
+- **Noted for later versions (asking the user first, text recognition, older programs, Excel and Word directly, remembered sequences):** [wonderwhy-er/DesktopCommanderMCP](https://github.com/wonderwhy-er/DesktopCommanderMCP), [bytebot-ai/bytebot](https://github.com/bytebot-ai/bytebot), [simular-ai/Agent-S](https://github.com/simular-ai/Agent-S), [microsoft/OmniParser](https://github.com/microsoft/OmniParser), [pywinauto/pywinauto](https://github.com/pywinauto/pywinauto), [microsoft/UFO](https://github.com/microsoft/UFO), [browserbase/stagehand](https://github.com/browserbase/stagehand), [jamesstringer90/appsandbox](https://github.com/jamesstringer90/appsandbox), [bytedance/UI-TARS-desktop](https://github.com/bytedance/UI-TARS-desktop), [anthropics/claude-quickstarts](https://github.com/anthropics/claude-quickstarts), [ChromeDevTools/chrome-devtools-mcp](https://github.com/ChromeDevTools/chrome-devtools-mcp)
+
 ## License
 
 By [Boschkoo](https://github.com/Boschkoo). [MIT license](LICENSE): you may use, change and pass it on as long as the copyright notice stays.

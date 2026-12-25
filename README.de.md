@@ -152,6 +152,17 @@ Claude Code fragt dabei, wo `geisterhand.exe` liegt.
 
 Vom ursprünglichen Geisterhand, englisch gesprochen: [30 Sekunden](https://github.com/Boschkoo/geisterhand/raw/main/video/geisterhand-short.mp4) · [lange Fassung, 98 Sekunden](https://github.com/Boschkoo/geisterhand/raw/main/video/geisterhand.mp4)
 
+## Woher die Ideen stammen
+
+Geisterhand Ultra hat von 25 offenen Projekten zur Computersteuerung gelernt. Übernommen sind Ideen, kein Quelltext: Alles ist neu geschrieben, passend zum versteckten Bildschirm. Danke an alle, die ihre Arbeit offen zeigen.
+
+- **Melden, was sich geändert hat, und prüfen, ob ein Schritt gewirkt hat:** [trycua/cua](https://github.com/trycua/cua), [vercel-labs/agent-desktop](https://github.com/vercel-labs/agent-desktop), [NVIDIA/NOCA](https://github.com/NVIDIA/NOCA), [mediar-ai/terminator](https://github.com/mediar-ai/terminator), [microsoft/playwright-mcp](https://github.com/microsoft/playwright-mcp), [sbroenne/mcp-windows](https://github.com/sbroenne/mcp-windows), [browser-use/browser-use](https://github.com/browser-use/browser-use)
+- **Nicht im Kreis laufen:** [saadkamal/opensky](https://github.com/saadkamal/opensky), [lymvista/DeskDive](https://github.com/lymvista/DeskDive)
+- **Tabellen, lange Listen und Programme, die hängen:** [FlaUI/FlaUI](https://github.com/FlaUI/FlaUI), [CursorTouch/Windows-MCP](https://github.com/CursorTouch/Windows-MCP)
+- **Mausrad und Tasten ohne die echte Maus:** [AutoHotkey/AutoHotkey](https://github.com/AutoHotkey/AutoHotkey), [walidboulanouar/freefall](https://github.com/walidboulanouar/freefall)
+- **Passwort-Manager sperren, Geheimes schwärzen:** [walidboulanouar/freefall](https://github.com/walidboulanouar/freefall), [screenpipe/screenpipe](https://github.com/screenpipe/screenpipe)
+- **Vorgemerkt für spätere Versionen (Rückfrage beim Nutzer, Texterkennung, ältere Programme, Excel und Word direkt, gemerkte Abläufe):** [wonderwhy-er/DesktopCommanderMCP](https://github.com/wonderwhy-er/DesktopCommanderMCP), [bytebot-ai/bytebot](https://github.com/bytebot-ai/bytebot), [simular-ai/Agent-S](https://github.com/simular-ai/Agent-S), [microsoft/OmniParser](https://github.com/microsoft/OmniParser), [pywinauto/pywinauto](https://github.com/pywinauto/pywinauto), [microsoft/UFO](https://github.com/microsoft/UFO), [browserbase/stagehand](https://github.com/browserbase/stagehand), [jamesstringer90/appsandbox](https://github.com/jamesstringer90/appsandbox), [bytedance/UI-TARS-desktop](https://github.com/bytedance/UI-TARS-desktop), [anthropics/claude-quickstarts](https://github.com/anthropics/claude-quickstarts), [ChromeDevTools/chrome-devtools-mcp](https://github.com/ChromeDevTools/chrome-devtools-mcp)
+
 ## Lizenz
 
 Von [Boschkoo](https://github.com/Boschkoo). [MIT-Lizenz](LICENSE): benutzen, verändern und weitergeben ist erlaubt, solange der Urhebervermerk dabeibleibt.
