@@ -255,14 +255,20 @@ function PruefeAbbruch([string]$wo, $angaben) {
 
 # Ein leerer Arbeitsprozess von einer anderen exe mit derselben Version würde sonst die Aufträge annehmen, und die Reihe prüfte altes Programm.
 function BeendeLeerenDienst([string]$v) {
-    $c = New-Object IO.Pipes.NamedPipeClientStream('.', ('geisterhand-schirm-' + $v), [IO.Pipes.PipeDirection]::InOut)
-    try {
-        $c.Connect(300)
-        $b = [Text.Encoding]::UTF8.GetBytes('{"w":"ende","p":{}}' + "`n")
-        $c.Write($b, 0, $b.Length)
-        $c.Flush()
-        Start-Sleep -Milliseconds 800
-    } catch { } finally { $c.Dispose() }
+    # Mehrmals versuchen, bis der Prozess wirklich weg ist.
+    for ($n = 0; $n -lt 5; $n++) {
+        $da = @(Get-CimInstance Win32_Process -Filter "Name LIKE 'geisterhand%'" | Where-Object { $_.CommandLine -match ('schirmdienst ' + [regex]::Escape($v) + '\s*$') })
+        if ($da.Count -eq 0) { return }
+        $c = New-Object IO.Pipes.NamedPipeClientStream('.', ('geisterhand-schirm-' + $v), [IO.Pipes.PipeDirection]::InOut)
+        try {
+            $c.Connect(1500)
+            $b = [Text.Encoding]::UTF8.GetBytes('{"w":"ende","p":{}}' + "`n")
+            $c.Write($b, 0, $b.Length)
+            $c.Flush()
+            [void](New-Object IO.StreamReader($c)).ReadLine()      # erst wenn die Antwort gelesen ist, beendet er sich
+            Start-Sleep -Milliseconds 500
+        } catch { } finally { $c.Dispose() }
+    }
 }
 
 function PruefeGrundlagen {
@@ -300,6 +306,8 @@ function StarteTestfenster([string]$v) {
     $dienste = @(Get-CimInstance Win32_Process -Filter ("Name='" + (Split-Path $script:exe -Leaf) + "'") |
         Where-Object { $_.CommandLine -match 'schirmdienst' -and $_.CommandLine -match ([regex]::Escape($v) + '\s*$') } | ForEach-Object { $_.ExecutablePath })
     Pruefe 'Arbeitsprozess gehört zur geprüften exe' ($dienste -contains $script:exe) ('es läuft: ' + ($dienste -join '; '))
+    # Das offene Geisterhand-Fenster derselben Version startet den Arbeitsprozess selbst. Der kennt die Antwortdatei nicht: Jede Rückfrage ginge beim Nutzer auf.
+    if (-not ($dienste -contains $script:exe)) { throw 'Es läuft schon ein Geisterhand-Fenster mit derselben Version. Erst schließen, dann die Reihe starten.' }
 }
 
 # ---------------------------------------------------------------- Prüfungen
