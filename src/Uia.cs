@@ -1682,25 +1682,65 @@ namespace Geisterhand
                 }
                 if (!feld) KeinPasswortFokus(top);
             }
-            FrageTaste(e, ziel, top, taste);
+            string erlaubt = FrageTaste(e, ziel, top, taste);
             if (einfuegen)
             {
                 string getan = FuegeEin(e, ziel, top, text);
-                return string.IsNullOrEmpty(taste) ? getan : getan + " " + TastenAn(e, ziel, top, null, taste);
+                return string.IsNullOrEmpty(taste) ? getan : getan + " " + TastenAn(e, ziel, top, null, taste, vorDruck: davor => FrageFokus(e, ziel, top, davor ?? "der eingefügte Text", ref erlaubt));
             }
-            return TastenAn(e, ziel, top, text, taste, dauer);
+            return TastenAn(e, ziel, top, text, taste, dauer, vorDruck: davor => FrageFokus(e, ziel, top, davor, ref erlaubt));
         }
 
-        /// <summary>strg+enter sendet, umschalt+entf löscht endgültig, und enter auf einem Knopf drückt ihn: Bei heiklen Folgen entscheidet der Nutzer.</summary>
-        static void FrageTaste(AutomationElement e, IntPtr ziel, IntPtr top, string taste)
+        /// <summary>strg+enter sendet, umschalt+entf löscht endgültig, und enter auf einem Knopf drückt ihn: Bei heiklen Folgen entscheidet der Nutzer.
+        /// Zurück kommt der Name des Knopfs, zu dem er gerade ja gesagt hat.</summary>
+        static string FrageTaste(AutomationElement e, IntPtr ziel, IntPtr top, string taste)
         {
             string heikel = Rueckfrage.HeikleTaste(taste);
-            if (heikel != null) { Rueckfrage.Frage(top, "taste", heikel); return; }
-            if (!Rueckfrage.DruecktKnopf(taste)) return;
+            if (heikel != null) Rueckfrage.Frage(top, "taste", heikel);
+            if (!Rueckfrage.DruecktKnopf(taste)) return null;
             string knopf = null;
             if (e != null) { try { var c = e.Current; if (Rueckfrage.Heikel(c.Name, c.ControlType)) knopf = c.Name; } catch { } }
             else if (Win.Klasse(ziel).IndexOf("BUTTON", StringComparison.OrdinalIgnoreCase) >= 0 && Rueckfrage.Heikel(Win.Titel(ziel))) knopf = Win.Titel(ziel);
             if (knopf != null) Rueckfrage.Frage(top, "druecken", knopf);
+            return knopf;
+        }
+
+        /// <summary>
+        /// Unmittelbar vor enter oder der Leertaste: Steht die Schreibmarke jetzt auf einem heiklen Knopf? In Browsern, WPF und Electron geht die Taste dorthin,
+        /// wo sie steht, und nach einem Tabulator ist das ein anderes Element als das angegebene.
+        /// </summary>
+        /// <param name="davor">Was von diesem Schritt schon angekommen ist, sonst null.</param>
+        /// <param name="erlaubt">Zu diesem Knopf hat der Nutzer eben ja gesagt. Gilt für einen Druck.</param>
+        static void FrageFokus(AutomationElement e, IntPtr ziel, IntPtr top, string davor, ref string erlaubt)
+        {
+            if (!Rueckfrage.An) return;
+            bool web = Win.IstChromium(ziel);
+            if (!web)
+            {
+                // Ein klassisches Teilfenster bekommt die Taste selbst, gleich wo die Schreibmarke steht: Das hat FrageTaste schon geprüft.
+                bool bekannt;
+                IntPtr da = Win.FokusIn(top, out bekannt);
+                if (bekannt && da != ziel) return;
+            }
+            // Erst den Tabulator ankommen lassen, sonst steht die Schreibmarke noch auf dem alten Element.
+            if (davor != null) { Win.Antwortet(ziel, 1000); Thread.Sleep(web ? 120 : 30); }
+            while (true)
+            {
+                AutomationElement f = null;
+                try { if (e != null && e.Current.HasKeyboardFocus) f = e; } catch { }
+                if (f == null) f = FokusElement(top, 1000);
+                string knopf = null;
+                if (f != null) try { knopf = MitZeit(() => { var c = f.Current; return Rueckfrage.Heikel(c.Name, c.ControlType) ? c.Name : null; }, 1000, "Schreibmarke lesen"); } catch { }
+                if (knopf == null || knopf == erlaubt) break;
+                try { if (!Rueckfrage.Frage(top, "druecken", knopf)) break; }
+                catch (Exception x) when (davor != null)
+                {
+                    Program.Unterwegs = false;      // Diese Taste ging nicht hinaus, und das ist es, worauf es ankommt.
+                    throw new Exception(x.Message.Replace("Es wurde nichts ausgeführt.", "Diese Taste und alle danach wurden nicht geschickt, " + davor + " schon."));
+                }
+                erlaubt = knopf;      // Seit der Frage kann Zeit vergangen sein: noch einmal nachsehen, ob die Schreibmarke noch dort steht.
+            }
+            erlaubt = null;
         }
 
         /// <summary>
@@ -1710,7 +1750,7 @@ namespace Geisterhand
         /// </summary>
         /// <param name="tastenZuerst">Erst die Tasten, dann der Text (zum Ersetzen: erst löschen, dann tippen).</param>
         /// <param name="fertig">Sagt, ob schon alles angekommen ist. Dann endet das Nachwarten sofort.</param>
-        static string TastenAn(AutomationElement e, IntPtr ziel, IntPtr top, string text, string taste, int dauer = 0, bool tastenZuerst = false, Func<bool> fertig = null)
+        static string TastenAn(AutomationElement e, IntPtr ziel, IntPtr top, string text, string taste, int dauer = 0, bool tastenZuerst = false, Func<bool> fertig = null, Action<string> vorDruck = null)
         {
             IntPtr schein = IntPtr.Zero;
             if (Win.IstChromium(ziel))
@@ -1739,7 +1779,8 @@ namespace Geisterhand
             }
             try
             {
-                if (dauer <= 0) return Schicke(ziel, text, taste, schein != IntPtr.Zero, tastenZuerst, fertig);
+                if (dauer <= 0) return Schicke(ziel, text, taste, schein != IntPtr.Zero, tastenZuerst, fertig, vorDruck);
+                if (vorDruck != null && Rueckfrage.DruecktKnopf(taste)) vorDruck(null);
                 var uhr = System.Diagnostics.Stopwatch.StartNew();
                 int n = Win.TasteHalten(ziel, taste, dauer);
                 if (schein != IntPtr.Zero) Thread.Sleep(150);
@@ -1749,15 +1790,18 @@ namespace Geisterhand
             finally { if (schein != IntPtr.Zero && Win.GetForegroundWindow() != schein) Win.ScheinAktiv(schein, false); }
         }
 
-        static string Schicke(IntPtr ziel, string text, string taste, bool nachwarten, bool tastenZuerst = false, Func<bool> fertig = null)
+        static string Schicke(IntPtr ziel, string text, string taste, bool nachwarten, bool tastenZuerst = false, Func<bool> fertig = null, Action<string> vorDruck = null)
         {
             int n = 0, k = 0;
+            bool umbruch = false;
             Action zeichen = () =>
             {
                 if (string.IsNullOrEmpty(text)) return;
                 foreach (char ch in text)
                 {
                     if (ch == '\r') continue;
+                    // Ein Zeilenumbruch ist auch ein Enter. Nach dem ersten steht fest, dass hier geschrieben und nicht gedrückt wird.
+                    if (ch == '\n' && !umbruch) { umbruch = true; if (vorDruck != null) vorDruck(n == 0 ? null : "der Text davor"); }
                     if (ch == '\n') Win.TastePost(ziel, "enter"); else Win.ZeichenPost(ziel, ch);
                     n++;
                     // Langer Text: zwischendurch Luft lassen und nachsehen, ob angehalten oder abgebrochen wurde.
@@ -1769,6 +1813,7 @@ namespace Geisterhand
                 if (string.IsNullOrEmpty(taste)) return;
                 foreach (var t in taste.Split(new[] { ' ', ',' }, StringSplitOptions.RemoveEmptyEntries))
                 {
+                    if (vorDruck != null && Rueckfrage.DruecktKnopf(t)) vorDruck(k > 0 ? "die " + (k == 1 ? "Taste" : k + " Tasten") + " davor" : n > 0 ? "der Text davor" : null);
                     Win.TastePost(ziel, t);
                     k++;
                     Thread.Sleep(k % 25 == 0 ? 30 : 6);
