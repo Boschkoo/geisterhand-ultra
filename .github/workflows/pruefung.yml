@@ -44,7 +44,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        teil: ${{ fromJSON((inputs.dreimal || contains(github.event.head_commit.message, '[dreimal]')) && '["ganze Reihe 1","ganze Reihe 2","ganze Reihe 3"]' || '["ganze Reihe","PruefeRueckfrage","PruefeTexterkennung,PruefeAlteTeile","PruefeTraege,PruefeBeschaeftigt","PruefeDialoge,PruefeEinfuegen,PruefeZiehen","PruefeTeilantwort,PruefeHaenger","PruefeSeite"]') }}
+        teil: ${{ fromJSON((inputs.dreimal || contains(github.event.head_commit.message, '[dreimal]')) && '["ganze Reihe 1","ganze Reihe 2","ganze Reihe 3","Vollbild"]' || '["ganze Reihe","PruefeRueckfrage","PruefeTexterkennung,PruefeAlteTeile","PruefeTraege,PruefeBeschaeftigt,PruefeObenauf","PruefeDialoge,PruefeEinfuegen,PruefeZiehen","PruefeTeilantwort,PruefeHaenger","PruefeSeite","Vollbild"]') }}
     name: windows ${{ matrix.teil }}
     runs-on: windows-latest
     timeout-minutes: 20
@@ -63,6 +63,7 @@ jobs:
       - name: Testreihe
         shell: powershell
         env:
+          VOLLBILD: ${{ matrix.teil == 'Vollbild' }}
           TEIL: ${{ startsWith(matrix.teil, 'Pruefe') && matrix.teil || '' }}
         run: |
           $exe = (Get-ChildItem bau -Recurse -Filter geisterhand.exe | Select-Object -First 1).FullName
@@ -71,7 +72,9 @@ jobs:
           # Die ganze Reihe hat Text in der Zwischenablage, die Teile laufen mit leerer: Beides muss danach unverändert sein.
           if (-not $env:TEIL) { powershell -NoProfile -Command "Set-Clipboard -Value 'Das gehört dem Nutzer.'" }
           $mehr = @(if ($env:TEIL) { '-nur', $env:TEIL })
-          powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\reihe.ps1 -exe $exe -version $version -ergebnis "$PWD\ergebnis.txt" @mehr
+          # „Vollbild“ prüft auf dem echten Bildschirm, ob ein Schritt den Nutzer aus dem Spiel holt. Hier stört das niemanden.
+          if ($env:VOLLBILD -eq 'true') { powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\vollbild.ps1 -exe $exe -ergebnis "$PWD\ergebnis.txt" -stoert -edge }
+          else { powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\reihe.ps1 -exe $exe -version $version -ergebnis "$PWD\ergebnis.txt" @mehr }
           $code = $LASTEXITCODE
           # Das Ergebnis steht als Hinweis am Lauf: So ist es ohne Anmeldung zu lesen.
           $alle = @(Get-Content -LiteralPath .\ergebnis.txt -Encoding UTF8)

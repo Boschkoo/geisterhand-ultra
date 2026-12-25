@@ -16,6 +16,8 @@
 #   "Tresor schliessen" (Fenster "GH KeePass Probe"); Fläche "Radfeld" (zählt die Rasten des Mausrads in "Rad")
 # testfenster2.ps1 (Titel "GH Stufe 2") gehört zu den Prüfungen ab 0.15: Rückfrage, Texterkennung, Teilantwort, Dialoge, alte Teile, Einfügen, Ziehen.
 #
+# vollbild.ps1 prüft auf dem echten Bildschirm, dass kein Schritt den Nutzer aus einem Spiel holt. Das geht hier nicht: Der versteckte kennt keinen Vordergrund.
+#
 # Die Rückfrage vor heiklen Schritten beantwortet hier eine Datei (GEISTERHAND_RUECKFRAGE_TEST), sonst ginge bei jedem Lauf ein Fenster beim Nutzer auf.
 # Das gilt nur für Fenster, deren Titel mit "GH " beginnt.
 #
@@ -955,6 +957,18 @@ function PruefeAlteTeile {
 }
 
 # Ein Fenster, dessen Lesen länger dauert, als Geisterhand beim ersten Mal vergleicht: Die Leerlauf-Bremse muss trotzdem greifen, und sie darf nichts behaupten.
+# „Offen“ heißt nicht „sichtbar“: zeigen legt ein verdecktes Fenster ohne Fokus über die anderen.
+function PruefeObenauf {
+    $oben = { ([regex]::Matches((Rufe 'schirm' @{ aktion = 'fenster' }).Text, '(?m)^(0x[0-9A-Fa-f]+) \S+ "GH ') | Select-Object -First 1).Groups[1].Value }
+    [void](Rufe 'fensteraktion' @{ fenster = $script:H; aktion = 'zeigen' })
+    $r = Rufe 'fensteraktion' @{ fenster = $script:H2; aktion = 'zeigen' }
+    $ist = & $oben
+    Pruefe 'zeigen legt ein Fenster über das andere' ((-not $r.Fehler) -and $r.Text -notmatch 'verdeckt' -and $ist -eq $script:H2) ('oben liegt ' + $ist + ' statt ' + $script:H2 + '; ' + $r.Text)
+    $r = Rufe 'fensteraktion' @{ fenster = $script:H; aktion = 'zeigen' }
+    $ist = & $oben
+    Pruefe 'zeigen holt auch das verdeckte wieder nach oben' ((-not $r.Fehler) -and $r.Text -notmatch 'verdeckt' -and $ist -eq $script:H) ('oben liegt ' + $ist + ' statt ' + $script:H + '; ' + $r.Text)
+}
+
 function PruefeTraege {
     $r = Rufe 'druecken' (Ziel2 'Traeges Fenster' $null)
     $w = Handle 'GH Traege' 8
@@ -1169,7 +1183,7 @@ try {
     # Jede Gruppe für sich: Stolpert eine, laufen die anderen trotzdem. Hängt Geisterhand, ist Schluss.
     foreach ($gruppe in 'PruefeFestigkeit', 'PruefeElemente', 'PruefePasswort', 'PruefeMenues', 'PruefeTabelle', 'PruefeAenderungen', 'PruefeErwartung', 'PruefeLeerlauf',
                         'PruefeRollenTasten', 'PruefeSchutz', 'PruefeDanach', 'PruefeNummern', 'PruefeSeite', 'PruefeTabellenseite', 'PruefeProtokoll',
-                        'StarteZweites', 'PruefeRueckfrage', 'PruefeTexterkennung', 'PruefeAlteTeile', 'PruefeTraege', 'PruefeBeschaeftigt', 'PruefeDialoge', 'PruefeEinfuegen', 'PruefeZiehen', 'PruefeTeilantwort') {
+                        'StarteZweites', 'PruefeRueckfrage', 'PruefeTexterkennung', 'PruefeAlteTeile', 'PruefeObenauf', 'PruefeTraege', 'PruefeBeschaeftigt', 'PruefeDialoge', 'PruefeEinfuegen', 'PruefeZiehen', 'PruefeTeilantwort') {
         if ($nur -ne '' -and $gruppe -ne 'StarteZweites' -and ($nur -split ',') -notcontains $gruppe) { continue }
         try { & $gruppe } catch { Pruefe $gruppe $false $_.Exception.Message; if ($haengt -or $zu -or $_.Exception.Message -match 'angehalten') { throw 'Reihe vorzeitig beendet.' } }
     }

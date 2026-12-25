@@ -1,0 +1,163 @@
+﻿# Holt Geisterhand den Nutzer aus dem Spiel? Diese Prüfung läuft auf dem echten Bildschirm: Ein Fenster „GH Spiel“ füllt ihn ganz und schreibt jeden
+# Wechsel im Vordergrund mit (spiel.ps1), während Geisterhand die Fenster dahinter bedient. Kommt auch nur für einen Augenblick eines nach vorn, ist das ein Fehler.
+#
+# Sie nimmt den Bildschirm für etwa zwei Minuten ganz in Beschlag. Deshalb läuft sie nur mit -stoert und nie, solange jemand im Vollbild ist oder OBS läuft.
+# Edge gehört nur mit -edge dazu: Es öffnet sich sichtbar mit einem eigenen leeren Profil. Gedacht für GitHub.
+#   powershell -NoProfile -ExecutionPolicy Bypass -File vollbild.ps1 -exe C:\...\geisterhand.exe -ergebnis C:\...\vollbild.txt -stoert [-edge]
+param([string]$exe = '', [string]$ergebnis = '', [switch]$stoert, [switch]$edge)
+
+$ErrorActionPreference = 'Stop'
+if (-not $stoert) { 'Diese Prüfung nimmt den ganzen Bildschirm. Nur mit -stoert, wenn gerade niemand am PC sitzt.'; exit 1 }
+Add-Type -Namespace Gh -Name Lage -MemberDefinition '[DllImport("shell32.dll")] public static extern int SHQueryUserNotificationState(out int stand);'
+$stand = 0
+[void][Gh.Lage]::SHQueryUserNotificationState([ref]$stand)      # 2 = Programm im Vollbild, 3 = Spiel, 4 = Vorführung
+if ((2, 3, 4 -contains $stand) -or (Get-Process -Name obs64 -ErrorAction SilentlyContinue)) { 'Es läuft ein Programm im Vollbild oder OBS. Nichts gestartet.'; exit 1 }
+
+$uhr = [Diagnostics.Stopwatch]::StartNew()
+$fristMs = 240000
+$anzahlOk = 0; $anzahlFehler = 0; $datei = $null; $mcp = $null; $lese = $null; $zu = $false; $haengt = $false; $letzteId = 0; $antworten = @{}
+$marke = 'gh-spiel-' + $PID
+$antwortDatei = Join-Path $env:TEMP ($marke + '-antwort.txt')
+$wache = Join-Path $env:TEMP ($marke + '.txt')
+$profilOrdner = Join-Path $env:TEMP ($marke + '-edge')
+$prozesse = @()
+
+# Die Verbindung zu geisterhand.exe ist dieselbe wie in reihe.ps1: Die Funktionen kommen von dort.
+$baum = [Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot 'reihe.ps1'), [ref]$null, [ref]$null)
+foreach ($f in $baum.FindAll({ param($a) $a -is [Management.Automation.Language.FunctionDefinitionAst] }, $false)) {
+    if ('Schreib', 'Kurz', 'Pruefe', 'StarteMcp', 'BeendeMcp', 'Sende', 'Auftrag', 'Lies', 'Warte', 'Rufe' -contains $f.Name) { . ([ScriptBlock]::Create($f.Extent.Text)) }
+}
+
+function StarteSkript([string]$name, [string]$weitere) {
+    $i = New-Object Diagnostics.ProcessStartInfo 'powershell.exe', ('-NoProfile -ExecutionPolicy Bypass -File "' + (Join-Path $PSScriptRoot $name) + '" ' + $weitere)
+    $i.UseShellExecute = $false
+    $i.CreateNoWindow = $true
+    $script:prozesse += [Diagnostics.Process]::Start($i)
+}
+
+function Echt([string]$titel, [int]$sek) {
+    $t = [Diagnostics.Stopwatch]::StartNew()
+    while ($t.Elapsed.TotalSeconds -lt $sek) {
+        $r = Rufe 'fenster' @{ filter = $titel }
+        $m = [regex]::Match($r.Text, '(?m)^(0x[0-9A-Fa-f]+) \S+ "' + [regex]::Escape($titel))
+        if ($m.Success) { return $m.Groups[1].Value }
+        Start-Sleep -Milliseconds 250
+    }
+    throw ('Kein Fenster "' + $titel + '".')
+}
+
+function Mitschrift {
+    if (-not (Test-Path -LiteralPath $script:wache)) { return @() }
+    $s = New-Object IO.FileStream($script:wache, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::ReadWrite)
+    try { return @((New-Object IO.StreamReader($s, [Text.Encoding]::UTF8)).ReadToEnd() -split "`n" | Where-Object { $_ -ne '' }) } finally { $s.Dispose() }
+}
+
+# Ein Schritt: Die Antwort muss passen, und in der ganzen Zeit darf kein anderes Fenster nach vorn gekommen sein.
+function Schritt([string]$name, [string]$werkzeug, $angaben, [string]$muster, [string]$danach = '') {
+    $vor = @(Mitschrift).Count
+    $r = Rufe $werkzeug $angaben 30
+    Start-Sleep -Milliseconds 700
+    $gut = $r.Text -match $muster
+    $sagt = $r.Text
+    if ($danach -ne '') {
+        $l = Rufe 'lesen' @{ fenster = $angaben.fenster; suche = ($danach -split ':')[0] + ':'; alles = $true }
+        $gut = $gut -and $l.Text -match $danach
+        $sagt += ' // ' + $l.Text
+    }
+    $neu = @(Mitschrift | Select-Object -Skip $vor)
+    Pruefe ($name) $gut $sagt
+    Pruefe ($name + ': nichts kommt nach vorn') ($neu.Count -eq 0) (($neu -join '; ') + ' :: ' + $r.Text)
+}
+
+try {
+    if ($ergebnis -ne '') { $datei = New-Object IO.StreamWriter($ergebnis, $false, (New-Object Text.UTF8Encoding($true))); $datei.AutoFlush = $true }
+    if ($exe -eq '' -or -not (Test-Path -LiteralPath $exe)) { throw ('Die Angabe -exe fehlt oder stimmt nicht: ' + $exe) }
+    $exe = (Resolve-Path -LiteralPath $exe).ProviderPath
+    StarteMcp
+    if ((Warte (Auftrag 'initialize' @{ protocolVersion = '2025-06-18'; capabilities = @{}; clientInfo = @{ name = 'vollbild'; version = '1' } }) 20000) -eq $null) { throw 'initialize: keine Antwort.' }
+    Sende @{ jsonrpc = '2.0'; method = 'notifications/initialized' }
+
+    StarteSkript 'testfenster.ps1' ''
+    $testFenster = Echt 'GH Testfenster' 25
+    [IO.File]::WriteAllText($antwortDatei, 'ja ' + $testFenster)
+    if ($edge) {
+        $pfad = @("${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe", "$env:ProgramFiles\Microsoft\Edge\Application\msedge.exe") | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+        $seite = ([Uri](Join-Path $PSScriptRoot 'vollbild.html')).AbsoluteUri
+        # Hinter dem Spiel wäre Edge ganz verdeckt und zeichnete nicht mehr. Beim Nutzer liegt es auf einem zweiten Bildschirm: Das wird hier so nachgestellt.
+        $prozesse += Start-Process -FilePath $pfad -PassThru -ArgumentList ('--user-data-dir="' + $profilOrdner + '"'), '--no-first-run', '--no-default-browser-check', '--disable-features=CalculateNativeWinOcclusion', '--window-size=1000,700', '--new-window', $seite
+        $edgeFenster = Echt 'GH Vollbild' 40
+        [void](Rufe 'warten' @{ fenster = $edgeFenster; suche = 'Ganz unten'; sekunden = 20 } 25)
+    }
+
+    StarteSkript 'spiel.ps1' ('-datei "' + $wache + '"')
+    $t = [Diagnostics.Stopwatch]::StartNew()
+    while (@(Mitschrift) -notcontains 'bereit' -and $t.Elapsed.TotalSeconds -lt 20) { Start-Sleep -Milliseconds 200 }
+    if (@(Mitschrift) -notcontains 'bereit') { throw 'Das Spiel kam nicht nach vorn.' }
+    Start-Sleep -Milliseconds 500
+    $r = Rufe 'fenster' @{ filter = 'GH' }
+    Pruefe 'das Vollbild wird erkannt' ($r.Text -match 'Der Nutzer ist im Vollbild') $r.Text
+
+    $auf = '^Aufgeschoben \(Vollbild-Schutz\)|^Postponed'
+    # Ein gewöhnliches Windows-Programm
+    Schritt 'lesen' 'lesen' @{ fenster = $testFenster } 'Zaehlen'
+    Schritt 'Mausrad in einer Liste' 'rollen' @{ fenster = $testFenster; name = 'Eintrag 05'; typ = 'ListItem'; richtung = 'runter' } 'mit dem Mausrad|Mausrad gedreht'
+    Schritt 'Textfeld füllen' 'schreiben' @{ fenster = $testFenster; name = 'Textfeld'; typ = 'Edit'; text = 'im Spiel' } '^Text gesetzt' 'Textinhalt: ?im Spiel'
+    Schritt 'Tippen' 'tasten' @{ fenster = $testFenster; name = 'Textfeld'; typ = 'Edit'; text = 'X' } 'Zeichen'
+    Schritt 'Knopf wird aufgeschoben' 'druecken' @{ fenster = $testFenster; name = 'Zaehlen'; typ = 'Button' } $auf 'Zaehler: ?0'
+    Schritt 'Klick wird aufgeschoben' 'klick' @{ fenster = $testFenster; name = 'Zaehlen'; typ = 'Button' } $auf 'Zaehler: ?0'
+    Schritt 'Eingabetaste wird aufgeschoben' 'tasten' @{ fenster = $testFenster; taste = 'enter' } $auf
+    Schritt 'Regler wird aufgeschoben' 'schreiben' @{ fenster = $testFenster; name = 'Regler'; typ = 'Slider'; text = '40' } $auf
+    Schritt 'Auswählen wird aufgeschoben' 'druecken' @{ fenster = $testFenster; name = 'Eintrag 02'; typ = 'ListItem'; aktion = 'waehlen' } $auf
+    Schritt 'Menü wird aufgeschoben' 'menue' @{ fenster = $testFenster; waehlen = 'Datei > Neu' } $auf
+    Schritt 'Nach-vorn-Holen wird aufgeschoben' 'fensteraktion' @{ fenster = $testFenster; aktion = 'vorn' } $auf
+    Schritt 'zeigen legt nichts über das Spiel und sagt es' 'fensteraktion' @{ fenster = $testFenster; aktion = 'zeigen' } 'ganz verdeckt von "GH Spiel".*Vollbild'
+    Schritt 'starten' 'starten' @{ pfad = 'notepad.exe' } '^Gestartet'
+    Schritt 'Schließen' 'fensteraktion' @{ fenster = 'notepad'; aktion = 'schliessen' } 'Schließen angefordert'
+
+    if ($edge) {
+        # Chromium holt sich über die Bedienschnittstelle selbst nach vorn. Hier darf davon nichts zu sehen sein.
+        Schritt 'Edge: Mausrad auf der Karte statt auf der Seite' 'rollen' @{ fenster = $edgeFenster; name = 'Karte'; richtung = 'runter' } 'Mausrad gedreht' 'Rad: ?[1-9]'
+        Schritt 'Edge: Seite rollen, mit richtigem Stand' 'rollen' @{ fenster = $edgeFenster; richtung = 'runter'; menge = 3 } 'mit dem Mausrad, \d+ Rasten, Stand [1-9]'
+        Schritt 'Edge: Element ins Bild holen' 'rollen' @{ fenster = $edgeFenster; name = 'Ganz unten'; typ = 'Button' } '^Ins Bild gerollt'
+        Schritt 'Edge: Knopf drücken' 'druecken' @{ fenster = $edgeFenster; name = 'Ganz unten'; typ = 'Button' } 'angeklickt' 'Unten: ?1'
+        Schritt 'Edge: Knopf außerhalb des Bilds drücken' 'druecken' @{ fenster = $edgeFenster; name = 'Ganz oben'; typ = 'Button' } 'angeklickt' 'Oben: ?1'
+        Schritt 'Edge: Feld füllen' 'schreiben' @{ fenster = $edgeFenster; name = 'Ort'; typ = 'Edit'; text = 'Bremen' } '^Text getippt'
+        Schritt 'Edge: Tastenkürzel' 'tasten' @{ fenster = $edgeFenster; name = 'Ort'; typ = 'Edit'; taste = 'strg+a' } 'Taste'
+        Schritt 'Edge: Reiter wählen' 'druecken' @{ fenster = $edgeFenster; name = 'Reiter B'; aktion = 'waehlen' } 'auszuwählen' 'Reiter: ?B'
+        Schritt 'Edge: aufklappen' 'druecken' @{ fenster = $edgeFenster; name = 'Mehr zeigen'; aktion = 'aufklappen' } 'aufzuklappen|aufgeklappt'
+        Schritt 'Edge: Klick' 'klick' @{ fenster = $edgeFenster; name = 'Ganz oben'; typ = 'Button' } '^Klick' 'Oben: ?2'
+        $r = Rufe 'bild' @{ fenster = $edgeFenster }
+        Pruefe 'Bild eines verdeckten Browsers nennt es' ($r.Bild -and $r.Text -match 'ganz verdeckt von "GH Spiel"') $r.Text
+        $viele = [regex]::Matches((Rufe 'fenster' @{ filter = 'msedge' }).Text, '(?m)^0x').Count
+        Schritt 'Edge: Link drücken' 'druecken' @{ fenster = $edgeFenster; name = 'Zur zweiten Seite'; typ = 'Hyperlink' } 'angeklickt'
+        $r = Rufe 'fenster' @{ filter = 'msedge' }
+        Pruefe 'der Link öffnet sich im selben Fenster' ($r.Text -match ([regex]::Escape($edgeFenster) + ' \S+ "GH Zweite Seite') -and [regex]::Matches($r.Text, '(?m)^0x').Count -eq $viele) $r.Text
+    }
+
+    # Gegenprobe: Merkt die Mitschrift es überhaupt? Ohne Vollbild darf „vorn“ ein Fenster holen, und genau das muss dort stehen.
+    [IO.File]::WriteAllText($wache + '.klein', '')
+    Start-Sleep -Milliseconds 700
+    if ($edge) {
+        $vor = @(Mitschrift).Count
+        $r = Rufe 'rollen' @{ fenster = $edgeFenster; richtung = 'runter' }
+        Start-Sleep -Milliseconds 700
+        Schreib ('Zum Vergleich, ohne Vollbild gerollt: ' + (Kurz ((@(Mitschrift | Select-Object -Skip $vor) -join '; ') + ' :: ' + $r.Text)))
+    }
+    $vor = @(Mitschrift).Count
+    $r = Rufe 'fensteraktion' @{ fenster = $testFenster; aktion = 'vorn' }
+    Start-Sleep -Milliseconds 700
+    Pruefe 'Gegenprobe: ein Fenster, das nach vorn kommt, steht in der Mitschrift' (@(@(Mitschrift | Select-Object -Skip $vor) -match '^vorn .*GH Testfenster').Count -gt 0) (((Mitschrift) -join '; ') + ' :: ' + $r.Text)
+}
+catch { Pruefe 'Ablauf' $false $_.Exception.Message }
+finally {
+    [IO.File]::WriteAllText($wache + '.ende', '')
+    Start-Sleep -Milliseconds 500
+    BeendeMcp
+    foreach ($p in $prozesse) { try { if (-not $p.HasExited) { [void](& taskkill.exe /PID $p.Id /T /F 2>$null) } } catch { } }
+    Start-Sleep -Milliseconds 500
+    foreach ($f in $antwortDatei, $wache, ($wache + '.klein'), ($wache + '.ende')) { try { [IO.File]::Delete($f) } catch { } }
+    if (Test-Path -LiteralPath $profilOrdner) { try { Remove-Item -LiteralPath $profilOrdner -Recurse -Force } catch { } }
+    Schreib ('fertig: ' + $anzahlOk + ' ok, ' + $anzahlFehler + ' Fehler')
+    if ($datei -ne $null) { $datei.Dispose() }
+}
+exit $anzahlFehler
