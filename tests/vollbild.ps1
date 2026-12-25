@@ -65,6 +65,9 @@ function Schritt([string]$name, [string]$werkzeug, $angaben, [string]$muster, [s
         $sagt += ' // ' + $l.Text
     }
     $neu = @(Mitschrift | Select-Object -Skip $vor)
+    $nurGemeldet = @($neu -match '^gemeldet ')
+    if ($nurGemeldet.Count -gt 0) { Schreib ('Nur gemeldet, das Spiel blieb vorn (' + $name + '): ' + ($nurGemeldet -join '; ')) }
+    $neu = @($neu -notmatch '^gemeldet ')
     Pruefe ($name) $gut $sagt
     Pruefe ($name + ': nichts kommt nach vorn') ($neu.Count -eq 0) (($neu -join '; ') + ' :: ' + $r.Text)
 }

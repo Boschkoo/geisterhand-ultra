@@ -2095,7 +2095,8 @@ namespace Geisterhand
             menge = Math.Max(1, Math.Min(menge, 20));
 
             // Nur das Fenster angegeben: Gemeint ist seine größte rollbare Fläche, also die Seite im Browser oder die Liste im Explorer.
-            if (e == null && !punkt) e = Rollflaeche(hwnd, quer);
+            bool ganz = e == null && !punkt;
+            if (ganz) e = Rollflaeche(hwnd, quer);
 
             // Der genaue Weg: die Rollfunktion der Liste oder Seite, in der das Element liegt. Sie sagt auch, wo die Ansicht danach steht.
             AutomationElement el = null;
@@ -2128,7 +2129,8 @@ namespace Geisterhand
             }
 
             // Sonst das Mausrad: als Nachricht an die Stelle, über der die echte Maus stehen müsste.
-            POINT s;
+            POINT s, rand = default(POINT);
+            bool amRand = false;
             if (e != null)
             {
                 var b = e.Current.BoundingRectangle;
@@ -2139,6 +2141,8 @@ namespace Geisterhand
                 b.Intersect(new System.Windows.Rect(fr.Left, fr.Top, Math.Max(0, fr.Right - fr.Left), Math.Max(0, fr.Bottom - fr.Top)));
                 if (b.IsEmpty || b.Width < 1 || b.Height < 1) throw new Exception("Hier lässt sich nichts rollen: Das Element liegt gerade nicht im sichtbaren Teil des Fensters. Erst rollen ohne richtung, das holt es ins Bild.");
                 s = new POINT { X = (int)(b.X + b.Width / 2), Y = (int)(b.Y + b.Height / 2) };
+                amRand = ganz && sp != null && Win.IstChromium(NaechstesHandle(el, hwnd));
+                rand = new POINT { X = (int)(b.X + Math.Min(b.Width / 2, Math.Max(8, b.Width * 0.03))), Y = s.Y };
             }
             else
             {
@@ -2148,6 +2152,18 @@ namespace Geisterhand
             }
             int rasten = menge * 3;
             double davor = sp != null ? RollStand(sp, quer) : 0;
+            if (amRand)
+            {
+                // Gemeint ist die ganze Seite. In ihrer Mitte liegt oft eine Karte oder eine eigene Liste, die das Rad für sich nähme: erst am Rand drehen.
+                Win.RadPost(hwnd, rand, (quer ? weiter : !weiter) ? rasten : -rasten, quer);
+                double da = StandRuhig(sp, quer, davor);
+                if (Math.Abs(da - davor) >= 0.01) return "Gerollt (" + wort + ") mit dem Mausrad, " + rasten + " Rasten, Stand " + da.ToString("0") + " %.";
+                if (weiter ? da >= 99.99 : da <= 0.01)
+                {
+                    Program.OhneWirkung = true;
+                    return "Nicht gerollt (" + wort + "): Die Ansicht steht schon am " + (weiter ? "Ende" : "Anfang") + ", Stand " + da.ToString("0") + " %.";
+                }
+            }
             string teil = Win.RadPost(hwnd, s, (quer ? weiter : !weiter) ? rasten : -rasten, quer);
             if (sp != null)
             {

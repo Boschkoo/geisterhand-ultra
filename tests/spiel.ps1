@@ -1,6 +1,8 @@
 ﻿# Ein „Spiel“ im Vollbild für vollbild.ps1. Es schreibt lückenlos mit, welches Fenster nach vorn kommt: Windows meldet jeden Wechsel über einen Haken,
 # auch einen, der nur einen Augenblick dauert. Nachsehen in Abständen würde ihn verpassen.
-# Zeilen in der Datei: "bereit", "vorn 0x… Titel" (ein anderes Fenster kam nach vorn), "verloren" (das Spiel selbst wurde inaktiv).
+# Zeilen in der Datei: "bereit", "vorn 0x… Titel" (ein anderes Fenster kam nach vorn), "verloren" (das Spiel selbst wurde inaktiv),
+# "gemeldet 0x… Titel" (Windows meldet den Wechsel, das Spiel ist aber noch vorn: So ist es bei jedem neuen Fenster, das ohne Fokus aufgeht).
+# Ein kurzer echter Wechsel steht trotzdem da: Windows sagt dem Spiel jedes Mal selbst, dass es inaktiv wird, das ergibt "verloren".
 # Datei + ".klein" macht aus dem Vollbild ein kleines Fenster, Datei + ".ende" beendet. Endet von selbst nach zehn Minuten.
 param([string]$datei)
 Add-Type -ReferencedAssemblies System.Windows.Forms, System.Drawing -TypeDefinition @'
@@ -52,7 +54,7 @@ public class GhSpiel : Form
         if (!bereit || f == Handle) return;
         var t = new StringBuilder(200);
         GetWindowTextW(f, t, t.Capacity);
-        Schreib("vorn 0x" + f.ToInt64().ToString("X") + " " + t);
+        Schreib((GetForegroundWindow() == Handle ? "gemeldet" : "vorn") + " 0x" + f.ToInt64().ToString("X") + " " + t);
     }
 
     protected override void OnDeactivate(EventArgs e) { base.OnDeactivate(e); if (bereit) Schreib("verloren"); }
