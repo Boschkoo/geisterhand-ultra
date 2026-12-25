@@ -26,22 +26,12 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
-      # Die große Testreihe braucht einen Bildschirm mit Edge und läuft deshalb nur auf einem PC. Hier läuft die Prüfung des Schwärzens.
+      # Die große Testreihe und die Prüfung im Vollbild laufen vor dem Tag auf einem PC (bauen.ps1 -Paket) und im Ablauf „Pruefung“. Hier läuft die Prüfung des Schwärzens.
       - name: Bauen, prüfen, packen
         shell: powershell
         run: |
           powershell -NoProfile -ExecutionPolicy Bypass -File .\bauen.ps1 -OhneTests -Paket
           if ($LASTEXITCODE -ne 0) { exit 1 }
-
-      # Ohne diesen Nachweis keine Veröffentlichung: Kein Schritt holt den Nutzer aus einem Vollbild. Ein einziger Wechsel im Vordergrund ist ein Fehler.
-      - name: Vollbild prüfen
-        shell: powershell
-        run: |
-          $version = $env:GITHUB_REF_NAME.TrimStart('v')
-          powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\vollbild.ps1 -exe "bau\$version\geisterhand.exe" -ergebnis "$PWD\vollbild.txt" -stoert -edge
-          $code = $LASTEXITCODE
-          if (Test-Path -LiteralPath .\vollbild.txt) { Get-Content -LiteralPath .\vollbild.txt -Encoding UTF8 }
-          if ($code -ne 0) { exit 1 }
 
       - name: Veröffentlichung anlegen
         shell: powershell

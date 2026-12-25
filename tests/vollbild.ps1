@@ -99,8 +99,9 @@ try {
     if ($edge) {
         $pfad = @("${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe", "$env:ProgramFiles\Microsoft\Edge\Application\msedge.exe") | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
         $seite = ([Uri](Join-Path $PSScriptRoot 'vollbild.html')).AbsoluteUri
+        # Ohne Erweiterungen: Auf manchem PC richten sie sich in jedem neuen Profil selbst ein und öffnen Begrüßungsseiten vor der Testseite.
         # Hinter dem Spiel wäre Edge ganz verdeckt und zeichnete nicht mehr. Beim Nutzer liegt es auf einem zweiten Bildschirm: Das wird hier so nachgestellt.
-        $prozesse += Start-Process -FilePath $pfad -PassThru -ArgumentList ('--user-data-dir="' + $profilOrdner + '"'), '--no-first-run', '--no-default-browser-check', '--disable-features=CalculateNativeWinOcclusion', '--window-size=1000,700', '--new-window', $seite
+        $prozesse += Start-Process -FilePath $pfad -PassThru -ArgumentList ('--user-data-dir="' + $profilOrdner + '"'), '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-features=CalculateNativeWinOcclusion', '--window-size=1000,700', '--new-window', $seite
         $edgeFenster = Echt 'GH Vollbild' 40
         [void](Rufe 'warten' @{ fenster = $edgeFenster; suche = 'Ganz unten'; sekunden = 20 } 25)
     }

@@ -28,6 +28,7 @@ public class GhSpiel : Form
     readonly DateTime start = DateTime.UtcNow;
     readonly Timer takt = new Timer { Interval = 50 };
     bool bereit;
+    IntPtr zuletzt;
 
     public GhSpiel(string datei)
     {
@@ -54,6 +55,7 @@ public class GhSpiel : Form
         if (!bereit || f == Handle) return;
         var t = new StringBuilder(200);
         GetWindowTextW(f, t, t.Capacity);
+        if (GetForegroundWindow() == f) zuletzt = f;
         Schreib((GetForegroundWindow() == Handle ? "gemeldet" : "vorn") + " 0x" + f.ToInt64().ToString("X") + " " + t);
     }
 
@@ -76,6 +78,19 @@ public class GhSpiel : Form
         {
             if (GetForegroundWindow() == Handle) { bereit = true; Schreib("bereit"); }
             else NachVorn();
+        }
+        else
+        {
+            // Wer liegt jetzt vorn? Windows meldet einen Wechsel nicht noch einmal, wenn es ihn vorher schon gemeldet, aber nicht ausgeführt hat.
+            IntPtr fg = GetForegroundWindow();
+            if (fg == Handle) zuletzt = IntPtr.Zero;
+            else if (fg != IntPtr.Zero && fg != zuletzt)
+            {
+                zuletzt = fg;
+                var t = new StringBuilder(200);
+                GetWindowTextW(fg, t, t.Capacity);
+                Schreib("vorn 0x" + fg.ToInt64().ToString("X") + " " + t);
+            }
         }
         if (File.Exists(datei + ".klein") && FormBorderStyle == FormBorderStyle.None) { FormBorderStyle = FormBorderStyle.FixedSingle; Bounds = new Rectangle(20, 20, 420, 300); }
         if (File.Exists(datei + ".ende") || (DateTime.UtcNow - start).TotalMinutes > 10) Close();
