@@ -796,7 +796,7 @@ function PruefeProtokoll {
     Pruefe 'eine Folge kann lesen' ((-not $r.Fehler) -and ([regex]::Matches($r.Text, [regex]::Escape($merk))).Count -ge 2 -and $r.Text -match '(?m)^4\. schirm: ') $r.Text
     [void](Rufe 'schreiben' (Ziel 'Textfeld' 'Edit' @{ text = '' }))
     $funde = 0
-    foreach ($d in 'protokoll.log', 'verlauf.jsonl') {
+    foreach ($d in 'protokoll.log', 'verlauf.jsonl', 'verlauf_alt.jsonl') {
         $pfad = Join-Path $ordner $d
         if (Test-Path -LiteralPath $pfad) { $funde += @(Get-Content -LiteralPath $pfad -Tail 1500 -Encoding UTF8 | Select-String -SimpleMatch $script:marke).Count }
     }
@@ -807,8 +807,9 @@ function PruefeProtokoll {
     $inhalt = 0
     $geprueft = 0
     $stellen = ''
-    $pfad = Join-Path $ordner 'verlauf.jsonl'
-    if (Test-Path -LiteralPath $pfad) {
+    # Ist die Datei voll, beginnt Geisterhand mitten im Lauf eine neue: Dann steht der Anfang in verlauf_alt.jsonl.
+    foreach ($pfad in (Join-Path $ordner 'verlauf_alt.jsonl'), (Join-Path $ordner 'verlauf.jsonl')) {
+        if (-not (Test-Path -LiteralPath $pfad)) { continue }
         foreach ($z in (Get-Content -LiteralPath $pfad -Tail 1500 -Encoding UTF8)) {
             try { $o = ConvertFrom-Json -InputObject $z } catch { continue }
             if ([string]::CompareOrdinal([string]$o.t, $seit) -lt 0) { continue }
