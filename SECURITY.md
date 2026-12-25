@@ -12,6 +12,8 @@ Geisterhand gives an AI assistant wide access to a Windows PC. This page says wh
 - **Redaction** (on by default): access keys of well-known services, private keys, bearer tokens and valid card numbers (also when an expiry date or a security code follows) are replaced by a notice in everything the assistant reads.
 - **Block list:** programs you name can be neither read nor operated nor captured.
 - **Geisterhand's own window** can never be read or operated by the assistant. That is where the block list, the built-in protection, redaction and admin mode are switched.
+- **Question before sensitive steps** (on by default): before sending, deleting, buying, publishing or transferring, a window on your screen asks you. It accepts only clicks of the real mouse, the assistant can neither read nor operate it, and without an answer nothing happens.
+- **Clipboard:** there is no tool that reads it. When a text is pasted, your content is saved and restored.
 - **Stop switch:** `Ctrl + Alt + Pause` stops the assistant at once.
 - **Admin mode** is off by default, needs the Windows prompt, and ends after an hour. Command lines and the registry editor stay blocked in it.
 - **Nothing is sent.** The program contains no network code. History and log stay in `%LOCALAPPDATA%\Geisterhand`. Typed text is stored only as a length, what was read only as a count, the title of a blocked window not at all; access keys are redacted, and addresses are cut after `?` and `#`.
@@ -21,6 +23,7 @@ Geisterhand gives an AI assistant wide access to a Windows PC. This page says wh
 
 - **It is not a sandbox.** An assistant that can also run commands or start programs has other ways to reach your data, including the settings file in `%LOCALAPPDATA%\Geisterhand`.
 - The block list and the built-in protection compare names and titles. A program that shows neither is not recognised. A page that merely has a blocked name in its title is blocked as well.
+- The question goes by the label of a button, link or menu item, in German and English. A button that is only a picture or says "OK" is not covered, nor is Enter in a chat field, nor a click on a point in a window whose content Geisterhand cannot read. It protects against accidents, not against an assistant with other ways to act.
 - Redaction recognises known formats. A password written as ordinary text in a note is not recognised. Pictures (`bild`) are not redacted. It keeps such data from reaching the assistant in passing; it does not stop an assistant that is determined to get it.
 - The history is there so that you can see what was done. It therefore keeps the names of the elements that were operated, window titles, and what the assistant asked for (search words, the arguments of a started program).
 - After you sign in to a website on the hidden screen, the assistant can use that session.
@@ -44,6 +47,8 @@ Geisterhand gibt einem KI-Assistenten weitreichenden Zugriff auf einen Windows-P
 - **Schwärzen** (von Haus aus an): Zugangsschlüssel bekannter Dienste, private Schlüssel, Anmelde-Kopfzeilen und gültige Kartennummern (auch wenn Ablaufdatum oder Prüfnummer dahinter stehen) werden in allem, was die KI liest, durch einen Hinweis ersetzt.
 - **Sperrliste:** Programme, die du nennst, werden weder gelesen noch bedient noch fotografiert.
 - **Geisterhands eigenes Fenster** kann die KI nie lesen oder bedienen. Dort werden Sperrliste, Grundschutz, Schwärzen und Admin-Modus geschaltet.
+- **Rückfrage vor heiklen Schritten** (von Haus aus an): Vor dem Senden, Löschen, Kaufen, Veröffentlichen und Überweisen fragt dich ein Fenster auf deinem Bildschirm. Es nimmt nur Klicks der echten Maus an, die KI kann es weder lesen noch bedienen, und ohne Antwort passiert nichts.
+- **Zwischenablage:** Es gibt kein Werkzeug, das sie liest. Wird ein Text eingefügt, wird dein Inhalt gesichert und zurückgestellt.
 - **Stopp-Schalter:** `Strg + Alt + Pause` hält die KI sofort an.
 - **Der Admin-Modus** ist von Haus aus aus, braucht die Windows-Abfrage und endet nach einer Stunde. Befehlszeilen und die Registrierung bleiben darin gesperrt.
 - **Es wird nichts verschickt.** Das Programm enthält keinen Netzwerk-Code. Verlauf und Protokoll bleiben in `%LOCALAPPDATA%\Geisterhand`. Getippter Text wird nur als Länge gespeichert, Gelesenes nur als Menge, der Titel eines gesperrten Fensters gar nicht; Zugangsschlüssel werden geschwärzt, und Adressen enden vor `?` und `#`.
@@ -53,6 +58,7 @@ Geisterhand gibt einem KI-Assistenten weitreichenden Zugriff auf einen Windows-P
 
 - **Es ist keine Abschottung.** Eine KI, die auch Befehle ausführen oder Programme starten kann, hat andere Wege zu deinen Daten, auch zur Einstellungsdatei in `%LOCALAPPDATA%\Geisterhand`.
 - Sperrliste und Grundschutz vergleichen Namen und Titel. Ein Programm, das beides nicht zeigt, wird nicht erkannt. Eine Seite, die nur einen gesperrten Namen im Titel trägt, ist ebenfalls gesperrt.
+- Die Rückfrage richtet sich nach der Aufschrift eines Knopfs, Links oder Menüpunkts, auf Deutsch und Englisch. Ein Knopf, der nur ein Bild ist oder „OK“ heißt, fällt nicht darunter, ebenso wenig Enter in einem Chat-Feld oder ein Klick auf einen Punkt in einem Fenster, dessen Inhalt Geisterhand nicht lesen kann. Sie schützt vor Versehen, nicht vor einer KI, die andere Wege hat.
 - Das Schwärzen erkennt bekannte Formen. Ein Passwort, das als gewöhnlicher Text in einer Notiz steht, erkennt es nicht. Bilder (`bild`) werden nicht geschwärzt. Es verhindert, dass so etwas nebenbei bei der KI landet; eine KI, die es darauf anlegt, hält es nicht auf.
 - Der Verlauf ist dafür da, dass du nachsehen kannst, was getan wurde. Deshalb stehen dort die Namen der bedienten Elemente, Fenstertitel und das, wonach die KI gefragt hat (Suchwörter, die Angaben beim Start eines Programms).
 - Meldest du dich auf dem versteckten Bildschirm bei einer Website an, kann die KI diese Anmeldung nutzen.

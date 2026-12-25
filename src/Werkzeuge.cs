@@ -239,7 +239,7 @@ namespace Geisterhand
                        "Erste Wahl für alles Anklickbare. klick nur, wenn das hier nicht wirkt oder ein Doppel- oder Rechtsklick nötig ist; menue für klassische Menüleisten; schreiben oder tasten für Text. " +
                        "Das Fenster darf im Hintergrund sein." + ZielText +
                        " Antwort: was getan wurde, und wenn sich sichtbar etwas geändert hat, eine Zeile \"Danach: ...\" (neues oder geschlossenes Fenster, neuer Titel)." + DanachText +
-                       " Löst alles aus, was der Knopf tut, auch Senden, Kaufen oder Löschen. Fehler: " +
+                       " Löst alles aus, was der Knopf tut. Vor dem Senden, Löschen, Kaufen und Veröffentlichen fragt ein Fenster den Nutzer, das kann bis zu 50 s dauern; ohne sein Ja passiert nichts. Fehler: " +
                        "Element nicht gefunden (mit ähnlichen Namen), ausgegraut, oder \"Ungewiss\", wenn das Programm nicht bestätigt hat: dann nachsehen statt wiederholen.",
                 Params = MitZiel(new Param("aktion", "string", "Ohne Angabe: die übliche Wirkung des Elements. waehlen = einen Eintrag nur auswählen statt öffnen, aufklappen, zuklappen = Menü, Baumeintrag oder Klappliste.") { Werte = new[] { "waehlen", "aufklappen", "zuklappen" } }, Erwarte()),
                 Tun = p => T(Uia.Druecken(NrPflicht(p), S(p, "aktion")))
@@ -250,7 +250,7 @@ namespace Geisterhand
                 Wirkt = true,
                 Text = "Ersetzt den ganzen Inhalt eines Eingabefelds, ohne Tastatur und ohne Fokus, und liest zur Kontrolle nach. " +
                        "Geht auch für das Feld \"Dateiname\" in Dateifenstern und stellt Schieberegler und Drehfelder (dann eine Zahl als text). tasten nehmen, um an der Schreibmarke etwas zu ergänzen, für Tasten wie Enter und für Felder, die Text nicht direkt annehmen; druecken für Kästchen und Listen. " +
-                       "Schickt ein Formular nicht ab." + ZielText +
+                       "In einem klassischen Auswahlfeld wählt es den Eintrag, der so heißt. Schickt ein Formular nicht ab." + ZielText +
                        " Antwort: Feld und Zahl der Zeichen, mit \"Achtung\", wenn danach etwas anderes im Feld steht. Fehler: " +
                        "Feld nicht gefunden, ausgegraut, Zahl außerhalb des Bereichs, oder Passwortfeld (wird immer abgelehnt).",
                 Params = MitZiel(new Param("text", "string", "Der vollständige neue Inhalt; leer = Feld leeren. Bei Reglern eine Zahl im Bereich, den lesen zeigt, z. B. 50 bei \"=20 (0 bis 100)\".", true), Erwarte()),
@@ -325,7 +325,7 @@ namespace Geisterhand
                        "Nur nehmen, wenn druecken nicht wirkt, für Doppel- und Rechtsklick oder für einen Punkt aus einem bild. " +
                        "Ein so geöffnetes Aufklappmenü geht mit menue weiter. Ziel: nr oder fenster + name (Mitte des Elements), oder fenster + x + y. " +
                        "Antwort: welcher Fensterteil und Punkt getroffen wurde, nicht ob das Programm reagiert hat: \"Danach: ...\" und die gemeldeten Änderungen beachten, erwarte angeben oder lesen. " +
-                       "Spiele und Programme, die nur auf die echte Maus hören, reagieren nicht. Löst wie ein echter Klick alles aus, auch Senden oder Löschen. " +
+                       "Spiele und Programme, die nur auf die echte Maus hören, reagieren nicht. Löst wie ein echter Klick alles aus; vor dem Senden, Löschen oder Kaufen wird der Nutzer gefragt. " +
                        "Hat das Element keine sichtbare Fläche, kommt ein Fehler: dann erst rollen. " +
                        "Mit nach_nr oder nach_x und nach_y wird stattdessen gezogen: linke Taste am Ausgangspunkt drücken, zum Ziel bewegen, loslassen (Regler, Trennleisten, Markieren, Zeichnen). " +
                        "Das geht nur innerhalb eines Fensters, nicht zwischen zwei Programmen; nimmt das Programm dabei etwas zum Ablegen auf (Dateien, Karten), bricht Geisterhand ab.",
@@ -520,7 +520,7 @@ namespace Geisterhand
                 Text = "Liest oder bedient klassische Menüleisten (Datei, Bearbeiten ...) und offene Aufklappmenüs (etwa nach klick mit rechts=true), ohne sie mit der Maus aufzuklappen. " +
                        "Menüs moderner Programme und Webseiten stehen stattdessen in lesen und gehen mit druecken; hat das Fenster kein klassisches Menü, sagt das ein Fehler. " +
                        "Ohne waehlen: verändert nichts und zeigt alle Menüpunkte eingerückt, je Zeile einen, mit Tastenkürzel, [x] = angehakt, [aus] = ausgegraut und > = Untermenü. " +
-                       "Mit waehlen: löst den Menüpunkt sofort aus, als hätte ihn jemand angeklickt, auch Speichern, Löschen oder Beenden. " +
+                       "Mit waehlen: löst den Menüpunkt sofort aus, als hätte ihn jemand angeklickt, auch Speichern oder Beenden; vor Löschen, Senden und Ähnlichem wird der Nutzer gefragt. " +
                        "Gibt es den Namen nicht oder mehrfach, kommt ein Fehler mit den Möglichkeiten und nichts passiert.",
                 Params = new[]
                 {

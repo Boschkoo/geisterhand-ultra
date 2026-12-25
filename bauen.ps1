@@ -1,6 +1,6 @@
 ﻿# Baut Geisterhand aus src, prüft die neue exe mit der Testreihe und legt alles in bau\<Version> ab.
 #
-#   .\bauen.ps1               bauen und prüfen (rund vier Minuten)
+#   .\bauen.ps1               bauen und prüfen (rund sechs Minuten)
 #   .\bauen.ps1 -OhneTests    bauen und nur das Schwärzen prüfen (geht ohne Bildschirm, auch auf einem Bau-Server)
 #   .\bauen.ps1 -Paket        zusätzlich die Dateien für eine Veröffentlichung: exe mit .NET darin, .mcpb für Claude Desktop, SHA256.txt, release-text.md
 #
@@ -54,7 +54,7 @@ try {
     'Schwärzen geprüft: in Ordnung'
 
     if (-not $OhneTests) {
-        'prüfe mit tests\reihe.ps1 (gut drei Minuten)'
+        'prüfe mit tests\reihe.ps1 (rund fünf Minuten)'
         $ergebnis = Join-Path $ordner 'reihe.txt'
         if (Test-Path -LiteralPath $ergebnis) { Remove-Item -LiteralPath $ergebnis -Force }
         $code = Starte $shell @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $PSScriptRoot 'tests\reihe.ps1'), '-exe', $exe, '-version', $version, '-ergebnis', $ergebnis) (Join-Path $ordner 'ausgabe.txt')

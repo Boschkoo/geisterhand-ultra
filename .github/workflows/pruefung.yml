@@ -32,8 +32,19 @@ jobs:
           echo "::notice title=Linux-Bau::geisterhand.exe $(stat -c %s bau/linux/geisterhand.exe) Byte"
 
   windows:
+    # Zuerst die ganze Reihe, daneben die neuen Gruppen einzeln: So ist schneller zu sehen, woran es liegt.
+    strategy:
+      fail-fast: false
+      matrix:
+        teil:
+          - ''
+          - PruefeRueckfrage
+          - PruefeTexterkennung,PruefeAlteTeile
+          - PruefeDialoge,PruefeEinfuegen,PruefeZiehen
+          - PruefeTeilantwort,PruefeHaenger
+    name: windows ${{ matrix.teil || 'ganze Reihe' }}
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -48,10 +59,12 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit 1 }
       - name: Testreihe
         shell: powershell
+        env:
+          TEIL: ${{ matrix.teil }}
         run: |
           $exe = (Get-ChildItem bau -Recurse -Filter geisterhand.exe | Select-Object -First 1).FullName
           $version = Split-Path (Split-Path $exe) -Leaf
-          powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\reihe.ps1 -exe $exe -version $version -ergebnis "$PWD\ergebnis.txt"
+          powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\reihe.ps1 -exe $exe -version $version -ergebnis "$PWD\ergebnis.txt" -nur "$env:TEIL"
           $code = $LASTEXITCODE
           # Das Ergebnis steht als Hinweis am Lauf: So ist es ohne Anmeldung zu lesen.
           $alle = @(Get-Content -LiteralPath .\ergebnis.txt -Encoding UTF8)

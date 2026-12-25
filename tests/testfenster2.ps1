@@ -158,7 +158,7 @@ namespace Gh
             Neu(new Label(), "Vorname:", 20, 63, 90, 20);
             Neu(new Label(), "Wohnort", 420, 60, 120, 18);
             foreach (var n in new[] { "Loeschen", "Harmlos" }) { var k = Neu(new Button(), n, n == "Harmlos" ? 140 : 20, 10, 110, 28); k.Click += (o, a) => Setze("Geklickt", ((Button)o).Text); }
-            var m = Neu(new Button(), "Modal oeffnen", 260, 10, 110, 28); m.Click += (o, a) => BeginInvoke((Action)Modal);
+            var m = Neu(new Button(), "Modal oeffnen", 260, 10, 110, 28); m.Click += (o, a) => BeginInvoke((Action)OeffneDialog);
             var ma = Neu(new Button(), "Malfenster oeffnen", 380, 10, 130, 28); ma.Click += (o, a) => new Malfenster().Show();
             var st = Neu(new Button(), "Teil haengt", 520, 10, 110, 28); st.Click += (o, a) => Haenger.Bette(this, 20, 480);
             var ti = Neu(new Button(), "Rueckfrage antippen", 420, 120, 160, 28); ti.Click += (o, a) => Setze("Tippen", Antipper.Tippe().ToString());
@@ -170,7 +170,7 @@ namespace Gh
             Menu = leiste;
         }
 
-        void Modal()
+        void OeffneDialog()
         {
             var d = new Form { Text = "GH Frage offen", StartPosition = FormStartPosition.Manual, Location = new Point(300, 220), ClientSize = new Size(260, 100) };
             var k = new Button { Text = "Fertig" }; k.SetBounds(70, 40, 120, 30); k.Click += (o, a) => d.Close(); d.Controls.Add(k);

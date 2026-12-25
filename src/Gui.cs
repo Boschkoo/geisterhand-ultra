@@ -1809,7 +1809,6 @@ namespace Geisterhand
             grundHaken.AccessibleDescription = GrundText;
             schwarzHaken.AccessibleDescription = SchwarzText;
             frageHaken.Text = Sprache.T("Vor dem Senden, Löschen und Kaufen nachfragen");
-            frageHaken.AccessibleDescription = FrageText;
             foreach (var k in new[] { grundHaken, schwarzHaken, frageHaken }) { k.AutoSize = true; k.Font = Stil.Schrift(10.5f); k.Cursor = Cursors.Hand; seite.Controls.Add(k); }
             // Click statt CheckedChanged: So speichert nur, was der Nutzer selbst umstellt. Danach zeigt das Kästchen, was wirklich gilt.
             grundHaken.Click += (o, a) =>
@@ -1845,19 +1844,20 @@ namespace Geisterhand
         static string GrundText { get { return Sprache.T("1Password, Bitwarden, KeePass, MetaMask und ähnliche Programme kann die KI dann weder lesen noch bedienen, auch wenn sie nicht in der Liste stehen."); } }
         static string SchwarzText { get { return Sprache.T("Steht in einem Fenster ein Zugangsschlüssel, etwa von GitHub oder OpenAI, oder eine Kartennummer, bekommt die KI an der Stelle nur einen Hinweis zu lesen. Für Bilder gilt das nicht."); } }
 
-        static string FrageText
+        string frageText = "";   // wird beim Öffnen der Seite gelesen, nicht bei jedem Zeichnen
+
+        static string LiesFrageText()
         {
-            get
-            {
-                string s = Sprache.T("Bevor die KI etwas absendet, löscht, kauft oder veröffentlicht, geht auf deinem Bildschirm ein kleines Fenster auf. Erst dein Klick auf „Erlauben“ gibt den Schritt frei. Antwortest du nicht, passiert nichts.");
-                var frei = Rueckfrage.FreiBis;
-                return frei == null ? s : s + " " + Sprache.T("Gerade ist alles erlaubt, bis ") + frei.Value.ToString("HH:mm") + Sprache.T(". Aus- und wieder einschalten beendet das.");
-            }
+            string s = Sprache.T("Bevor die KI etwas absendet, löscht, kauft oder veröffentlicht, geht auf deinem Bildschirm ein kleines Fenster auf. Erst dein Klick auf „Erlauben“ gibt den Schritt frei. Antwortest du nicht, passiert nichts.");
+            var frei = Rueckfrage.FreiBis;
+            return frei == null ? s : s + " " + Sprache.T("Gerade ist alles erlaubt, bis ") + frei.Value.ToString("HH:mm") + Sprache.T(". Aus- und wieder einschalten beendet das.");
         }
 
         void LiesSchutz()
         {
             frageHaken.Checked = Rueckfrage.An;
+            frageText = LiesFrageText();
+            frageHaken.AccessibleDescription = frageText;
             grundHaken.Checked = Sperre.Grundschutz;
             schwarzHaken.Checked = Schwarz.An;
         }
@@ -1886,7 +1886,7 @@ namespace Geisterhand
             y += D(36) + D(16);
             y += Zeichner.Absatz(g, Sprache.T("Dieses Fenster selbst kann die KI weder lesen noch bedienen, sonst könnte sie die Liste ändern. ") +
                                Sprache.T("Die Liste ist ein Schutz gegen Versehen, keine vollständige Abschottung."), Stil.Schrift(9.5f), Stil.Blass, x, y, breite, malen) + D(24);
-            y = LegeHaken(g, frageHaken, FrageText, x, y, breite, malen);
+            y = LegeHaken(g, frageHaken, frageText, x, y, breite, malen);
             y = LegeHaken(g, grundHaken, GrundText, x, y, breite, malen);
             y = LegeHaken(g, schwarzHaken, SchwarzText, x, y, breite, malen);
             return y + D(4) - schub;

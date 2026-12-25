@@ -21,7 +21,7 @@
 #
 # Nicht geprüft wird der Stopp-Schalter: Seine Datei gilt für jede Geisterhand auf diesem PC, auch für eine, mit der gerade jemand arbeitet.
 # Die Prüfungen setzen die Vorgaben voraus: Grundschutz und Schwärzen sind an.
-# -nur lässt einzelne Gruppen laufen, zum Beispiel -nur PruefeRueckfrage,PruefeZiehen (dann zählt das Ergebnis nicht als ganze Reihe).
+# -nur lässt einzelne Gruppen laufen, zum Beispiel -nur PruefeRueckfrage,PruefeZiehen (das ersetzt die ganze Reihe nicht).
 param([string]$exe = '', [string]$version = '', [string]$ergebnis = '', [string]$nur = '')
 
 $ErrorActionPreference = 'Stop'
@@ -986,14 +986,15 @@ try {
         if ($nur -ne '' -and $gruppe -ne 'StarteZweites' -and ($nur -split ',') -notcontains $gruppe) { continue }
         try { & $gruppe } catch { Pruefe $gruppe $false $_.Exception.Message; if ($haengt -or $zu -or $_.Exception.Message -match 'angehalten') { throw 'Reihe vorzeitig beendet.' } }
     }
-    if ($nur -ne '') { throw 'Nur einzelne Gruppen geprüft.' }
-    PruefeAbbruch 'normal' @{ titel = 'GH gibt es nicht 4711'; sekunden = 60 }
-    PruefeAbbruch 'versteckter Bildschirm' @{ fenster = $H; suche = 'GH gibt es nicht 4711'; sekunden = 60 }
-    $t = [Diagnostics.Stopwatch]::StartNew()
-    while ($t.ElapsedMilliseconds -lt 1000) { Lies 100 }
-    $doch = @($abgebrochen | Where-Object { $antworten.ContainsKey([string]$_) })
-    Pruefe 'keine Antwort auf abgebrochene Aufträge' ($doch.Count -eq 0) ('Antwort kam auf: ' + ($doch -join ', '))
-    try { PruefeHaenger } catch { Pruefe 'PruefeHaenger' $false $_.Exception.Message }
+    if ($nur -eq '') {
+        PruefeAbbruch 'normal' @{ titel = 'GH gibt es nicht 4711'; sekunden = 60 }
+        PruefeAbbruch 'versteckter Bildschirm' @{ fenster = $H; suche = 'GH gibt es nicht 4711'; sekunden = 60 }
+        $t = [Diagnostics.Stopwatch]::StartNew()
+        while ($t.ElapsedMilliseconds -lt 1000) { Lies 100 }
+        $doch = @($abgebrochen | Where-Object { $antworten.ContainsKey([string]$_) })
+        Pruefe 'keine Antwort auf abgebrochene Aufträge' ($doch.Count -eq 0) ('Antwort kam auf: ' + ($doch -join ', '))
+    }
+    if ($nur -eq '' -or ($nur -split ',') -contains 'PruefeHaenger') { try { PruefeHaenger } catch { Pruefe 'PruefeHaenger' $false $_.Exception.Message } }
 }
 catch { Pruefe 'Ablauf' $false $_.Exception.Message }
 finally {
@@ -1017,6 +1018,7 @@ finally {
     $s = [int]$uhr.Elapsed.TotalSeconds
     try { [IO.File]::Delete($antwortDatei) } catch { }
     Pruefe ('Reihe unter 350 s (' + $s + ' s)') ($s -lt 350) ''
+    if ($nur -ne '') { Schreib ('Nur ein Teil der Reihe: ' + $nur) }
     Schreib ('fertig: ' + $anzahlOk + ' ok, ' + $anzahlFehler + ' Fehler')
     if ($datei -ne $null) { $datei.Dispose() }
 }
