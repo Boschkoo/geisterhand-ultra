@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="de">
+<meta charset="utf-8">
+<title>GH Verweise</title>
+<!-- Die Adresse mit gh-gibt-es-nicht: gehört zu keinem Programm. Versagt die Regel, geht beim Nutzer trotzdem nichts auf. -->
+<p id="stand">Gezählt: 0</p>
+<p><button onclick="document.getElementById('stand').textContent = 'Gezählt: ' + (++n)">Zähle hoch</button>
+<button onclick="this.textContent = 'gelöscht'">Löschen</button></p>
+<p><a href="gh-gibt-es-nicht:post">Fremder Verweis</a></p>
+<p><a href="#ziel" onclick="document.getElementById('ziel').textContent = 'Ziel: erreicht'">Verweis im Web</a></p>
+<p id="ziel">Ziel: offen</p>
+<p><label>Betreff <input id="betreff"></label></p>
+<script>var n = 0;</script>
+</html>

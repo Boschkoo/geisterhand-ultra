@@ -1125,6 +1125,7 @@ namespace Geisterhand
         /// <summary>Heikler Schritt (senden, löschen, kaufen …)? Dann entscheidet der Nutzer. Wirft, wenn er ablehnt oder nicht antwortet.</summary>
         static void FrageVorher(AutomationElement e, IntPtr hwnd, string art, AutomationElement.AutomationElementInformation c)
         {
+            Vollbildregel.PruefeElement(e);
             if (!Rueckfrage.Heikel(c.Name, c.ControlType)) return;
             object p;
             if (c.ControlType == ControlType.MenuItem && e.TryGetCurrentPattern(ExpandCollapsePattern.Pattern, out p))
@@ -1139,6 +1140,22 @@ namespace Geisterhand
             try { var n = e.Current; jetzt = n.Name; an = n.IsEnabled; } catch { }
             if (jetzt != name) throw new Exception("Das Element gibt es nicht mehr, während der Rückfrage hat sich das Fenster geändert. Es wurde nichts ausgeführt.");
             if (!an) throw new Exception(TypName(c.ControlType) + " \"" + Kurz(name, 60) + "\" ist inzwischen deaktiviert.");
+        }
+
+        /// <summary>Das Element an diesem Punkt. null, wenn ein anderes Fenster darüberliegt oder es sich nicht klären lässt.</summary>
+        static AutomationElement AmPunkt(IntPtr hwnd, POINT s)
+        {
+            IntPtr haupt = Win.GetAncestor(hwnd, 2);
+            if (haupt == IntPtr.Zero) haupt = hwnd;
+            try
+            {
+                return MitZeit(() =>
+                {
+                    var e = AutomationElement.FromPoint(new System.Windows.Point(s.X, s.Y));
+                    return Win.GetAncestor(NaechstesHandle(e, IntPtr.Zero), 2) == haupt ? e : null;
+                }, 2500, "Punkt ansehen");
+            }
+            catch { return null; }
         }
 
         /// <summary>Was an diesem Punkt des Fensters liegt, wenn es einen heiklen Schritt auslösen würde. null = nichts Heikles oder nicht zu klären.</summary>
@@ -1755,6 +1772,11 @@ namespace Geisterhand
         /// <param name="erlaubt">Zu diesem Knopf hat der Nutzer eben ja gesagt. Gilt für einen Druck.</param>
         static void FrageFokus(AutomationElement e, IntPtr ziel, IntPtr top, string davor, ref string erlaubt)
         {
+            if (Program.AmSchirm && Win.Vollbild() != null)
+            {
+                if (davor != null) { Win.Antwortet(ziel, 1000); Thread.Sleep(120); }
+                Vollbildregel.PruefeElement(FokusElement(top, 2000));
+            }
             if (!Rueckfrage.An) return;
             bool web = Win.IstChromium(ziel);
             if (!web)
@@ -1935,7 +1957,8 @@ namespace Geisterhand
                     catch { }
                 }
                 s = new POINT { X = (int)(r.X + r.Width / 2), Y = (int)(r.Y + r.Height / 2) };
-                if (!rechts) FrageVorher(e, fenster, "klicken", c);
+                if (rechts) Vollbildregel.PruefeElement(e);
+                else FrageVorher(e, fenster, "klicken", c);
             }
             else
             {
@@ -1945,6 +1968,7 @@ namespace Geisterhand
                 RECT wr;
                 Win.GetWindowRect(fenster, out wr);
                 s = new POINT { X = wr.Left + x, Y = wr.Top + y };
+                if (Program.AmSchirm && Win.Vollbild() != null) Vollbildregel.PruefeElement(AmPunkt(fenster, s));
                 string was = rechts ? null : HeiklesAmPunkt(fenster, s) ?? Texterkennung.HeiklesAm(fenster, x, y);
                 if (was != null) Rueckfrage.Frage(fenster, "klicken", was);
             }

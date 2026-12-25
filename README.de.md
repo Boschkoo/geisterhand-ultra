@@ -62,7 +62,7 @@ Nachmessen: `tests\messen.ps1`.
 - **Ein eigener Bildschirm, wenn du willst.** Beim ersten Start wählst du, welcher deiner Monitore Geisterhand gehört. Er zeigt dort den versteckten Bildschirm oder arbeitet offen darauf. Ein Monitor reicht aus, der versteckte Bildschirm ist virtuell.
 - **Fenster als Text.** Knöpfe, Felder, Listen und Tabellen kommen über die Windows-Bedienschnittstelle. Bildschirmfotos sind selten nötig.
 - **Sagt der KI, was passiert ist.** Nach einem Schritt meldet es neue oder geschlossene Fenster, geänderte Titel und die geänderten Zeilen im Fenster. Bei Fehlern steht dabei, ob der Schritt angekommen sein kann.
-- **Vollbild-Schutz.** Solange du in einem Spiel, Film oder einer Präsentation bist, wird bei dir nur nachgesehen. Geöffnet, gedrückt, getippt und gerollt wird dort nichts, denn jedes Programm könnte sich dabei nach vorn holen. Auf dem versteckten Bildschirm geht die Arbeit weiter, und auf einem zweiten Monitor kannst du dabei zusehen.
+- **Vollbild-Schutz.** Solange du in einem Spiel, Film oder einer Präsentation bist, wird bei dir nur nachgesehen. Geöffnet, gedrückt, getippt und gerollt wird dort nichts, denn jedes Programm könnte sich dabei nach vorn holen. Auf dem versteckten Bildschirm geht die Arbeit an Webseiten weiter, und auf einem zweiten Monitor kannst du dabei zusehen. Andere Programme warten, denn sie können Windows etwas öffnen lassen, und das ginge bei dir auf.
 - **Rückfrage vor heiklen Schritten.** Senden, Löschen, Kaufen, Veröffentlichen und Überweisen brauchen deinen Klick. Du kannst 15 Minuten lang alles erlauben oder die Rückfrage ganz abschalten.
 - **Stopp-Schalter.** `Strg + Alt + Pause` hält die KI sofort an, solange das Geisterhand-Fenster läuft.
 - **Abbrechen wirkt.** Brichst du in deiner KI-Anwendung ab, hört Geisterhand auf zu warten und lässt die restlichen Schritte weg. Ein einzelner Klick, der schon unterwegs ist, kommt noch an.
@@ -96,7 +96,7 @@ Unter Linux startet der MCP-Anschluss zwar, aber nur, damit Verzeichnisse seine 
 
 ## Prüfen
 
-`tests\reihe.ps1` bedient zwei eigene Testfenster und zwei Testseiten auf dem versteckten Bildschirm und prüft dabei jedes Werkzeug, die Änderungsmeldungen, Schwärzen, Grundschutz, Rückfrage, Texterkennung und das Verhalten bei Fehlern: 242 Prüfungen in rund sieben Minuten. `tests\vollbild.ps1` prüft auf einem echten Bildschirm, dass kein Schritt dich aus einem Programm im Vollbild holt. Der versteckte Bildschirm muss dafür leer sein.
+`tests\reihe.ps1` bedient zwei eigene Testfenster und zwei Testseiten auf dem versteckten Bildschirm und prüft dabei jedes Werkzeug, die Änderungsmeldungen, Schwärzen, Grundschutz, Rückfrage, Texterkennung und das Verhalten bei Fehlern: 248 Prüfungen in rund sieben Minuten. `tests\vollbild.ps1` prüft auf einem echten Bildschirm, dass kein Schritt dich aus einem Programm im Vollbild holt. Der versteckte Bildschirm muss dafür leer sein.
 
 ```
 powershell -ExecutionPolicy Bypass -File tests\reihe.ps1 -exe C:\Pfad\zu\geisterhand.exe -version 0.15.0

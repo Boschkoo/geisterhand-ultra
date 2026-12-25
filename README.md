@@ -62,7 +62,7 @@ To measure it yourself: `tests\messen.ps1`.
 - **A screen of its own, if you like.** On first start you choose which of your monitors belongs to Geisterhand. It either shows the hidden screen there or works there in the open. One monitor is enough; the hidden screen is virtual.
 - **Windows as text.** Reads buttons, fields, lists and tables through Windows UI Automation, so screenshots are rarely needed.
 - **Tells the AI what happened.** After a step it reports new or closed windows, changed titles and the changed lines in the window. Errors say whether the step may have arrived.
-- **Full-screen guard.** While you are in a game, film or presentation, your own desktop is only looked at. Nothing is opened, clicked, typed or scrolled there, because any program could bring itself to the front. The hidden screen keeps working, and you can watch it on a second monitor.
+- **Full-screen guard.** While you are in a game, film or presentation, your own desktop is only looked at. Nothing is opened, clicked, typed or scrolled there, because any program could bring itself to the front. Work on web pages continues on the hidden screen, and you can watch it on a second monitor. Other programs wait, because they can make Windows open something, and that would appear on your desktop.
 - **Question before sensitive steps.** Sending, deleting, buying, publishing and transferring need your click. You can allow everything for 15 minutes or switch the question off.
 - **Stop switch.** `Ctrl + Alt + Pause` stops the assistant at once (while the Geisterhand window is running).
 - **Cancel works.** If you cancel in your AI app, Geisterhand stops waiting and skips the remaining steps. A single click that is already on its way still goes through.
@@ -96,7 +96,7 @@ On Linux the MCP server starts, but only so that directories can list its tools 
 
 ## Test
 
-`tests\reihe.ps1` operates two test windows of its own and two test pages on the hidden screen and checks every tool, the change reports, redaction, the built-in protection, the question, text recognition and the behaviour on errors: 242 checks in about seven minutes. `tests\vollbild.ps1` checks on a real screen that no step takes you out of a full-screen program. The hidden screen has to be empty for it.
+`tests\reihe.ps1` operates two test windows of its own and two test pages on the hidden screen and checks every tool, the change reports, redaction, the built-in protection, the question, text recognition and the behaviour on errors: 248 checks in about seven minutes. `tests\vollbild.ps1` checks on a real screen that no step takes you out of a full-screen program. The hidden screen has to be empty for it.
 
 ```
 powershell -ExecutionPolicy Bypass -File tests\reihe.ps1 -exe C:\path\to\geisterhand.exe -version 0.15.0

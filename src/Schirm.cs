@@ -577,6 +577,7 @@ namespace Geisterhand
             var po = new JsonObject();
             foreach (var kv in p) po[kv.Key] = kv.Value;
             anfrage["p"] = po;
+            if (Environment.GetEnvironmentVariable("GEISTERHAND_VOLLBILD_TEST") == "1") anfrage["voll"] = true;      // nur die Testreihe, macht nur strenger
             // Reißt die Verbindung ab, nachdem ein bedienender Auftrag schon beim Arbeitsprozess war, ist offen, ob er noch ausgeführt wurde.
             var wk = Werkzeuge.Finde(werkzeug);
             bool wirkt = wk != null && wk.Wirkt;
@@ -941,12 +942,13 @@ namespace Geisterhand
                                     string id = (string)o["id"] ?? "";
                                     bool weg;
                                     lock (standSperre) { weg = vorab.Remove(id); Program.Abbruch = false; laufend = id; }
+                                    Win.VollbildProbe(o["voll"] != null);
                                     try
                                     {
                                         e = weg ? new Ergebnis { Fehler = true, Text = Fehlerhilfe.Ergaenze("Abgebrochen, bevor es losging: Die KI-Anwendung hat diesen Auftrag zurückgenommen.", false) }
                                                 : Werkzeuge.Aufruf(wk, p);
                                     }
-                                    finally { lock (standSperre) { laufend = null; Program.Abbruch = false; } }
+                                    finally { Win.VollbildProbe(false); lock (standSperre) { laufend = null; Program.Abbruch = false; } }
                                 }      // Werkzeuge nacheinander, Bilder dürfen nebenher laufen
                                 antwort["t"] = e.Text;
                                 antwort["f"] = e.Fehler;

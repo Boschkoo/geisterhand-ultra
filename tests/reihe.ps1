@@ -1221,21 +1221,60 @@ function PruefeVollbildregel {
         Pruefe 'im Vollbild gilt die Regel für jeden Schritt einer Folge' ($r.Fehler -and $r.Text -match '(?s)^1\. fenster: .*2\. starten: .*Aufgeschoben') $r.Text
         $r = Rufe 'schirm' @{ aktion = 'anmelden'; url = 'https://example.com' }
         Pruefe 'im Vollbild gesperrt: schirm anmelden' ($r.Fehler -and $r.Text -match $auf) $r.Text
-        foreach ($p in 'notepad.exe', 'explorer.exe', 'calc.exe') {
-            $umgeleitet = $p -ne 'notepad.exe' -or (Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\notepad.exe\0')
-            if (-not $umgeleitet) { continue }
-            $r = Rufe 'schirm' @{ aktion = 'start'; pfad = $p }
-            Pruefe ('im Vollbild gesperrt: ' + $p + ' ginge beim Nutzer auf') ($r.Fehler -and $r.Text -match $auf) $r.Text
-        }
-        # Der versteckte Bildschirm bleibt ganz benutzbar. (aufraeumen wird nicht gerufen: Es schlösse die Testfenster.)
-        $r = Rufe 'schirm' @{ aktion = 'start'; pfad = 'cmd.exe' }
-        Pruefe 'im Vollbild erlaubt: ein Programm auf dem versteckten Bildschirm' ($r.Text -match 'Probelauf: würde starten \(versteckt\)') $r.Text
-        $r = Rufe 'schirm' @{ aktion = 'edge'; url = '-x' }
-        Pruefe 'im Vollbild erlaubt: Edge auf dem versteckten Bildschirm' ($r.Fehler -and $r.Text -notmatch $auf) $r.Text
-        $r = Rufe 'druecken' (Ziel 'Zaehlen' 'Button' $null)
-        Pruefe 'im Vollbild erlaubt: ein Knopf auf dem versteckten Bildschirm' (-not $r.Fehler) $r.Text
         $r = Rufe 'fenster' @{ filter = $keins }
         Pruefe 'fenster nennt die Regel' ($r.Text -match 'nur nachgesehen') $r.Text
+        # Auf dem versteckten Bildschirm geht nur der eigene Edge: Andere Programme können Windows etwas öffnen lassen, und das ginge beim Nutzer auf.
+        # (aufraeumen wird nicht gerufen: Es schlösse die Testfenster.)
+        $r = Rufe 'schirm' @{ aktion = 'start'; pfad = 'cmd.exe' }
+        Pruefe 'im Vollbild gesperrt: ein Programm auf dem versteckten Bildschirm starten' ($r.Fehler -and $r.Text -match $auf) $r.Text
+        $falsch = @()
+        foreach ($a in @('druecken', (Ziel 'Zaehlen' 'Button' $null)), @('klick', (Ziel 'Zaehlen' 'Button' $null)), @('schreiben', (Ziel 'Textfeld' 'Edit' @{ text = 'x' })), @('tasten', @{ fenster = $script:H; taste = 'f2' }),
+                       @('menue', @{ fenster = $script:H; waehlen = 'Datei > Neu' }), @('rollen', @{ fenster = $script:H; richtung = 'runter' }), @('fensteraktion', @{ fenster = $script:H; aktion = 'vorn' })) {
+            $r = Rufe $a[0] $a[1]
+            if (-not ($r.Fehler -and $r.Text -match $auf)) { $falsch += ($a[0] + ' -> ' + (Kurz $r.Text)) }
+        }
+        Pruefe 'im Vollbild gesperrt: fremdes Programm auf dem versteckten Bildschirm bedienen' ($falsch.Count -eq 0) ($falsch -join ' // ')
+        $r = Rufe 'lesen' @{ fenster = $script:H }
+        Pruefe 'im Vollbild erlaubt: fremdes Programm auf dem versteckten Bildschirm lesen' (-not $r.Fehler) $r.Text
+    }
+    finally {
+        BeendeMcp
+        $script:umgebung = @{}
+    }
+    # Die Webseite. Ohne GEISTERHAND_PROBE, sonst ginge Edge nicht auf. Er liegt auf dem versteckten Bildschirm.
+    $script:umgebung = @{ GEISTERHAND_VOLLBILD_TEST = '1' }
+    try {
+        StarteMcp
+        if ((Warte (Auftrag 'initialize' @{ protocolVersion = '2025-06-18'; capabilities = @{}; clientInfo = @{ name = 'testreihe'; version = '1' } }) 20000) -eq $null) { throw 'initialize: keine Antwort.' }
+        Sende @{ jsonrpc = '2.0'; method = 'notifications/initialized' }
+        $r = Rufe 'schirm' @{ aktion = 'edge'; url = ([Uri](Join-Path $PSScriptRoot 'verweise.html')).AbsoluteUri } 35
+        $w = Handle 'GH Verweise' 12
+        Pruefe 'im Vollbild erlaubt: Webseite auf dem versteckten Bildschirm öffnen' ($w -ne '') $r.Text
+        if ($w -eq '') { return }
+        [void](Rufe 'warten' @{ fenster = $w; suche = 'Betreff'; sekunden = 15 } 20)
+        $r = Rufe 'druecken' @{ fenster = $w; name = 'Zähle hoch'; typ = 'Button'; erwarte = 'Gezählt: 1' }
+        Pruefe 'im Vollbild erlaubt: Knopf einer Webseite' (-not $r.Fehler) $r.Text
+        $r = Rufe 'druecken' @{ fenster = $w; name = 'Verweis im Web'; typ = 'Hyperlink'; erwarte = 'Ziel: erreicht' }
+        Pruefe 'im Vollbild erlaubt: Link, der im Web bleibt' (-not $r.Fehler) $r.Text
+        $r = Rufe 'schreiben' @{ fenster = $w; name = 'Betreff'; typ = 'Edit'; text = 'Antwort: ja' }
+        Pruefe 'im Vollbild erlaubt: Feld einer Webseite' (-not $r.Fehler) $r.Text
+        $r = Rufe 'tasten' @{ fenster = $w; name = 'Betreff'; typ = 'Edit'; taste = 'enter' }
+        Pruefe 'im Vollbild erlaubt: enter in einem Feld der Seite' (-not $r.Fehler) $r.Text
+        $fremd = @{ fenster = $w; name = 'Fremder Verweis'; typ = 'Hyperlink' }
+        $r = Rufe 'druecken' $fremd
+        Pruefe 'im Vollbild gesperrt: Link aus dem Browser hinaus, gedrückt' ($r.Fehler -and $r.Text -match $auf) $r.Text
+        $r = Rufe 'klick' $fremd
+        Pruefe 'im Vollbild gesperrt: Link aus dem Browser hinaus, angeklickt' ($r.Fehler -and $r.Text -match $auf) $r.Text
+        # Über die Tastatur: Vom Feld führt umschalt+tab erst zum einen, dann zum fremden Link.
+        $r = Rufe 'tasten' @{ fenster = $w; name = 'Betreff'; typ = 'Edit'; taste = 'umschalt+tab umschalt+tab enter' }
+        Pruefe 'im Vollbild gesperrt: Link aus dem Browser hinaus, mit enter' ($r.Fehler -and $r.Text -match $auf -and $r.Text -match 'gh-gibt-es-nicht') $r.Text
+        # Was zu Edge selbst gehört: Hinter solchen Knöpfen stecken „App öffnen?“ und „Ordner öffnen“.
+        $r = Rufe 'lesen' @{ fenster = $w; typ = 'Button'; alles = $true }
+        $m = [regex]::Match($r.Text, '(?m)^\s*\[?(\d+)\]?[^\n]*Button "(Einstellungen und mehr|Settings and more|Aktualisieren|Refresh)')
+        if ($m.Success) { $r = Rufe 'druecken' @{ nr = [int]$m.Groups[1].Value } }
+        Pruefe 'im Vollbild gesperrt: Knopf, der zu Edge selbst gehört' ($m.Success -and $r.Fehler -and $r.Text -match $auf) $r.Text
+        [void](Rufe 'fensteraktion' @{ fenster = $w; aktion = 'schliessen' })
+        $script:umgebung = @{}
     }
     finally {
         BeendeMcp

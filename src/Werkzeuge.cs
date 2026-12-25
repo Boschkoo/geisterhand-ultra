@@ -184,7 +184,7 @@ namespace Geisterhand
                     string f = S(p, "filter");
                     var z = Sperre.Verdecke(Win.Liste()).Where(x => f == null || Enthaelt(x.Titel, f) || Enthaelt(x.Prozess, f)).Select(x => x.Zeile()).ToList();
                     string grund, voll = Win.Vollbild(out grund);
-                    string kopf = voll == null ? "" : "Der Nutzer ist im Vollbild in " + voll + " (" + grund + "). Bei ihm wird so lange nur nachgesehen (fenster, lesen, text, tabelle, bild, warten, downloads), alles andere wird aufgeschoben. Auf dem versteckten Bildschirm geht alles: schirm aktion=edge oder aktion=start.\n";
+                    string kopf = voll == null ? "" : "Der Nutzer ist im Vollbild in " + voll + " (" + grund + "). Bei ihm wird so lange nur nachgesehen (fenster, lesen, text, tabelle, bild, warten, downloads), alles andere wird aufgeschoben. Auf dem versteckten Bildschirm gehen Webseiten weiter: schirm aktion=edge url=... Andere Programme lassen sich dort so lange nur lesen.\n";
                     return T(kopf + (z.Count == 0 ? "Keine Fenster gefunden." : string.Join("\n", z)));
                 }
             },
@@ -432,7 +432,7 @@ namespace Geisterhand
                     new Param("aktion", "string", "edge (mit url), start (mit pfad), fenster, bild, anmelden (mit url), aufraeumen (schließt alle Fenster dort, auch die anderer Aufgaben).", true) { Werte = new[] { "edge", "start", "fenster", "bild", "anmelden", "aufraeumen" } },
                     new Param("breite", "integer", "Für aktion=bild: größte Bildbreite in Bildpunkten (Vorgabe 1400), breitere Bilder werden verkleinert."),
                     new Param("url", "string", "Für aktion=edge und aktion=anmelden: die Webadresse, z. B. https://example.com. Bei anmelden weitermachen, wenn der Nutzer das Fenster geschlossen hat, und sich nie selbst anmelden."),
-                    new Param("pfad", "string", "Für aktion=start: das Programm, am besten als voller Pfad zur exe. Für ein Dokument das Programm angeben und die Datei in argumente. Apps aus dem Microsoft Store, etwa der Editor von Windows 11, gehen stattdessen beim Nutzer auf."),
+                    new Param("pfad", "string", "Für aktion=start: das Programm, am besten als voller Pfad zur exe. Für ein Dokument das Programm angeben und die Datei in argumente. Apps aus dem Microsoft Store, etwa der Editor von Windows 11, gehen stattdessen beim Nutzer auf. Ist er im Vollbild, startet nichts, und es kommt \"Aufgeschoben\"."),
                     new Param("argumente", "string", "Für aktion=start: Zusätze für die Befehlszeile, z. B. ein Dateipfad in Anführungszeichen."),
                     new Param("ordner", "string", "Für aktion=start: Arbeitsordner als voller Pfad. Selten nötig.")
                 },
@@ -801,6 +801,15 @@ namespace Geisterhand
         static readonly HashSet<string> MitErwartung = new HashSet<string> { "druecken", "schreiben", "tasten", "klick", "menue" };
 
         /// <summary>Das Fenster, um das es bei einem Aufruf geht, soweit es sich vorab sagen lässt. Zero, wenn nicht.</summary>
+        /// <summary>Das gemeinte Fenster, sonst derselbe Fehler, den das Werkzeug selbst melden würde. Zero = keins angegeben.</summary>
+        public static IntPtr ZielOderFehler(Dictionary<string, string> p)
+        {
+            int nr = I(p, "nr", 0);
+            if (nr > 0) return (IntPtr)Refs.Hole(nr).Hwnd;
+            string f = S(p, "fenster");
+            return f == null ? IntPtr.Zero : Win.Finde(f);
+        }
+
         static IntPtr ZielVorab(Dictionary<string, string> p)
         {
             try

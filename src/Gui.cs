@@ -1740,7 +1740,7 @@ namespace Geisterhand
                 Sprache.T("Du meldest dich selbst an und schließt das Fenster wieder. Ab dann ist auch die KI dort angemeldet. ") +
                 Sprache.T("Dein Passwort sieht Geisterhand dabei nicht, und die KI füllt nie Passwortfelder aus."));
             Frage(Sprache.T("Stört mich die KI beim Spielen oder im Vollbild?"),
-                Sprache.T("Nein. Solange du im Vollbild bist, sieht sie bei dir nur nach: Sie öffnet, drückt, tippt und rollt dort nichts. Auf dem versteckten Bildschirm arbeitet sie weiter. ") +
+                Sprache.T("Nein. Solange du im Vollbild bist, sieht sie bei dir nur nach: Sie öffnet, drückt, tippt und rollt dort nichts. Auf dem versteckten Bildschirm arbeitet sie mit Webseiten weiter, andere Programme warten. ") +
                 Sprache.T("Willst du ihr dabei zusehen, öffne den versteckten Bildschirm auf einem zweiten Monitor. ") +
                 Sprache.T("Was sie dann nicht tut, steht im Verlauf als aufgeschoben (zwei Balken)."));
             Frage(Sprache.T("Warum springt manchmal kurz ein Fenster nach vorn?"),
@@ -2421,7 +2421,7 @@ namespace Geisterhand
             {
                 string wo = Eintrag.SchoenerName(voll, "");
                 gross = Sprache.T("Hält still, solange du im Vollbild bist");
-                klein = Sprache.T("Du bist in ") + (wo.Length > 0 ? wo : voll) + Sprache.T(". Die KI sieht bei dir so lange nur nach. Auf dem versteckten Bildschirm arbeitet sie weiter.");
+                klein = Sprache.T("Du bist in ") + (wo.Length > 0 ? wo : voll) + Sprache.T(". Die KI sieht bei dir so lange nur nach. Auf dem versteckten Bildschirm arbeitet sie mit Webseiten weiter.");
                 farbe = Stil.Blass;
             }
             else

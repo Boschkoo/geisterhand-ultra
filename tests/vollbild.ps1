@@ -14,11 +14,13 @@ $stand = 0
 if ((2, 3, 4 -contains $stand) -or (Get-Process -Name obs64 -ErrorAction SilentlyContinue)) { 'Es läuft ein Programm im Vollbild oder OBS. Nichts gestartet.'; exit 1 }
 
 $uhr = [Diagnostics.Stopwatch]::StartNew()
-$fristMs = 240000
+$fristMs = 330000
 $anzahlOk = 0; $anzahlFehler = 0; $datei = $null; $mcp = $null; $lese = $null; $zu = $false; $haengt = $false; $letzteId = 0; $antworten = @{}; $umgebung = @{}
 $marke = 'gh-spiel-' + $PID
 $antwortDatei = Join-Path $env:TEMP ($marke + '-antwort.txt')
 $wache = Join-Path $env:TEMP ($marke + '.txt')
+$probeOrdner = Join-Path $env:TEMP ($marke + '-ordner')
+$dort = ''; $dortFenster = ''; $offen = [IntPtr]::Zero
 $profilOrdner = Join-Path $env:TEMP ($marke + '-edge')
 $prozesse = @()
 
@@ -33,6 +35,17 @@ function StarteSkript([string]$name, [string]$weitere) {
     $i.UseShellExecute = $false
     $i.CreateNoWindow = $true
     $script:prozesse += [Diagnostics.Process]::Start($i)
+}
+
+# Das Fenster mit diesem Titel auf dem versteckten Bildschirm.
+function Dort([string]$titel, [int]$sek) {
+    $t = [Diagnostics.Stopwatch]::StartNew()
+    do {
+        $m = [regex]::Match((Rufe 'schirm' @{ aktion = 'fenster' }).Text, '(?m)^(0x[0-9A-Fa-f]+) \S+ "' + [regex]::Escape($titel))
+        if ($m.Success) { return $m.Groups[1].Value }
+        Start-Sleep -Milliseconds 300
+    } while ($t.Elapsed.TotalSeconds -lt $sek)
+    throw ('Auf dem versteckten Bildschirm fehlt: ' + $titel)
 }
 
 function Echt([string]$titel, [int]$sek) {
@@ -92,6 +105,14 @@ try {
         [void](Rufe 'warten' @{ fenster = $edgeFenster; suche = 'Ganz unten'; sekunden = 20 } 25)
     }
 
+    # Vor dem Vollbild: ein fremdes Programm auf dem versteckten Bildschirm und eins, das auf Zuruf einen Ordner öffnet.
+    $conhost = Join-Path $env:SystemRoot 'System32\conhost.exe'
+    $r = Rufe 'schirm' @{ aktion = 'start'; pfad = $conhost; argumente = ('--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -File "' + (Join-Path $PSScriptRoot 'testfenster.ps1') + '"') }
+    $dortFenster = Dort 'GH Testfenster' 25
+    [void][IO.Directory]::CreateDirectory($probeOrdner)
+    $befehl = 'for ($i = 0; $i -lt 1200 -and -not (Test-Path -LiteralPath ''' + $wache + '.ordner''); $i++) { Start-Sleep -Milliseconds 200 }; if ($i -lt 1200) { Start-Process -FilePath ''' + $probeOrdner + ''' }'
+    $r = Rufe 'schirm' @{ aktion = 'start'; pfad = $conhost; argumente = ('--headless powershell.exe -NoProfile -EncodedCommand ' + [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($befehl))) }
+
     StarteSkript 'spiel.ps1' ('-datei "' + $wache + '"')
     $t = [Diagnostics.Stopwatch]::StartNew()
     while (@(Mitschrift) -notcontains 'bereit' -and $t.Elapsed.TotalSeconds -lt 20) { Start-Sleep -Milliseconds 200 }
@@ -139,20 +160,23 @@ try {
     $jetztOffen = (Rufe 'fenster' @{}).Text -replace '(?s)^Der Nutzer[^\n]*\n', ''
     Pruefe 'nach allem Aufgeschobenen ist kein Fenster dazugekommen oder verschwunden' ($jetztOffen -eq $vorherOffen) ($vorherOffen + ' // jetzt: ' + $jetztOffen)
 
-    # Auf dem versteckten Bildschirm geht derweil alles, und beim Nutzer kommt davon nichts nach vorn.
-    Schritt 'versteckt: Programm starten' 'schirm' @{ aktion = 'start'; pfad = (Join-Path $env:SystemRoot 'System32\conhost.exe'); argumente = ('--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -File "' + (Join-Path $PSScriptRoot 'testfenster.ps1') + '"') } 'gestartet'
-    $t = [Diagnostics.Stopwatch]::StartNew()
-    do { Start-Sleep -Milliseconds 300; $m = [regex]::Match((Rufe 'schirm' @{ aktion = 'fenster' }).Text, '(?m)^(0x[0-9A-Fa-f]+) \S+ "GH Testfenster') } while (-not $m.Success -and $t.Elapsed.TotalSeconds -lt 25)
-    if (-not $m.Success) { throw 'Kein Testfenster auf dem versteckten Bildschirm.' }
-    $dort = $m.Groups[1].Value
+    # Auf dem versteckten Bildschirm geht die Arbeit an Webseiten weiter, und beim Nutzer kommt davon nichts nach vorn.
+    # Andere Programme bleiben dort stehen: Lassen sie Windows etwas öffnen, geht es beim Nutzer auf.
+    Schritt 'versteckt: Programm starten' 'schirm' @{ aktion = 'start'; pfad = 'cmd.exe' } $auf
+    Schritt 'versteckt: Knopf in einem Programm' 'druecken' @{ fenster = $dortFenster; name = 'Zaehlen'; typ = 'Button' } $auf 'Zaehler: ?0'
+    Schritt 'versteckt: Menü in einem Programm' 'menue' @{ fenster = $dortFenster; waehlen = 'Datei > Neu' } $auf
+    Schritt 'versteckt: Programm lesen' 'lesen' @{ fenster = $dortFenster } 'Zaehlen'
+    Schritt 'versteckt: Webseite öffnen' 'schirm' @{ aktion = 'edge'; url = ([Uri](Join-Path $PSScriptRoot 'verweise.html')).AbsoluteUri } 'Edge auf dem versteckten Bildschirm'
+    $dort = Dort 'GH Verweise' 25
+    [void](Rufe 'warten' @{ fenster = $dort; suche = 'Betreff'; sekunden = 15 } 20)
     [IO.File]::WriteAllText($antwortDatei, 'ja ' + $testFenster)      # das versteckte steht mit Absicht nicht dabei: Dort kommt die Rückfrage wirklich
-    Schritt 'versteckt: Knopf' 'druecken' @{ fenster = $dort; name = 'Zaehlen'; typ = 'Button' } '^(?!Aufgeschoben|Fehler)' 'Zaehler: ?1'
-    Schritt 'versteckt: Textfeld' 'schreiben' @{ fenster = $dort; name = 'Textfeld'; typ = 'Edit'; text = 'im Spiel' } '^Text gesetzt' 'Textinhalt: ?im Spiel'
-    Schritt 'versteckt: Menü' 'menue' @{ fenster = $dort; waehlen = 'Datei > Neu' } '^(?!Aufgeschoben|Fehler)'
-    Schritt 'versteckt: Fenster nach vorn' 'fensteraktion' @{ fenster = $dort; aktion = 'vorn' } '^(?!Aufgeschoben)'
+    Schritt 'versteckt: Knopf der Seite' 'druecken' @{ fenster = $dort; name = 'Zähle hoch'; typ = 'Button' } '^(?!Aufgeschoben|Fehler)' 'Gezählt: 1'
+    Schritt 'versteckt: Feld der Seite' 'schreiben' @{ fenster = $dort; name = 'Betreff'; typ = 'Edit'; text = 'im Spiel' } '^(?!Aufgeschoben|Fehler)'
+    Schritt 'versteckt: Link aus dem Browser hinaus' 'druecken' @{ fenster = $dort; name = 'Fremder Verweis'; typ = 'Hyperlink' } $auf
+    Schritt 'versteckt: derselbe Link angeklickt' 'klick' @{ fenster = $dort; name = 'Fremder Verweis'; typ = 'Hyperlink' } $auf
     # Die Rückfrage ist das einzige Fenster, das Geisterhand dem Nutzer ins Vollbild stellen darf. Es darf den Fokus nicht nehmen.
     $vor = @(Mitschrift).Count
-    $frage = Auftrag 'tools/call' @{ name = 'druecken'; arguments = @{ fenster = $dort; name = 'Loeschen'; typ = 'Button' } }
+    $frage = Auftrag 'tools/call' @{ name = 'druecken'; arguments = @{ fenster = $dort; name = 'Löschen'; typ = 'Button' } }
     $t = [Diagnostics.Stopwatch]::StartNew()
     do { Lies 200; $da = [Gh.Lage]::FindWindowW([IntPtr]::Zero, 'Geisterhand fragt nach') } while ($da -eq [IntPtr]::Zero -and $t.Elapsed.TotalSeconds -lt 10)
     Start-Sleep -Milliseconds 1500
@@ -162,9 +186,20 @@ try {
     Start-Sleep -Milliseconds 1500
     Schritt 'versteckt: schließen' 'fensteraktion' @{ fenster = $dort; aktion = 'schliessen' } 'Schließen angefordert'
 
+    # Wie nötig ist die Sperre für andere Programme? Eins auf dem versteckten Bildschirm bittet jetzt Windows, einen Ordner zu öffnen, an Geisterhand vorbei.
+    # Das ist eine Messung, keine Prüfung: Was Windows damit macht, liegt nicht in unserer Hand.
+    $vor = @(Mitschrift).Count
+    [IO.File]::WriteAllText($wache + '.ordner', '')
+    Start-Sleep -Milliseconds 5000
+    $offen = [Gh.Lage]::FindWindowW([IntPtr]::Zero, (Split-Path $probeOrdner -Leaf))
+    if ($offen -eq [IntPtr]::Zero) { $offen = [Gh.Lage]::FindWindowW([IntPtr]::Zero, (Split-Path $probeOrdner -Leaf) + ' - Explorer') }
+    if ($offen -eq [IntPtr]::Zero) { $offen = [Gh.Lage]::FindWindowW([IntPtr]::Zero, (Split-Path $probeOrdner -Leaf) + ' – Datei-Explorer') }
+    Schreib ('Messung, Ordner vom versteckten Bildschirm aus geöffnet: beim Nutzer aufgegangen: ' + ($offen -ne [IntPtr]::Zero) + '; Wechsel: ' + (Kurz (@(Mitschrift | Select-Object -Skip $vor) -join '; ')))
+
     # Gegenprobe: Merkt die Mitschrift es überhaupt? Ohne Vollbild darf „vorn“ ein Fenster holen, und genau das muss dort stehen.
     [IO.File]::WriteAllText($wache + '.klein', '')
     Start-Sleep -Milliseconds 700
+    if ($offen -ne [IntPtr]::Zero) { [void](Rufe 'fensteraktion' @{ fenster = ('0x' + $offen.ToInt64().ToString('X')); aktion = 'schliessen' }) }
     if ($edge) {
         $vor = @(Mitschrift).Count
         $r = Rufe 'rollen' @{ fenster = $edgeFenster; richtung = 'runter' }
@@ -185,10 +220,12 @@ catch { Pruefe 'Ablauf' $false $_.Exception.Message }
 finally {
     [IO.File]::WriteAllText($wache + '.ende', '')
     Start-Sleep -Milliseconds 500
+    foreach ($h in $dort, $dortFenster) { if ($h -ne '') { try { [void](Rufe 'fensteraktion' @{ fenster = $h; aktion = 'schliessen' }) } catch { } } }
     BeendeMcp
     foreach ($p in $prozesse) { try { if (-not $p.HasExited) { [void](& taskkill.exe /PID $p.Id /T /F 2>$null) } } catch { } }
     Start-Sleep -Milliseconds 500
-    foreach ($f in $antwortDatei, $wache, ($wache + '.klein'), ($wache + '.ende')) { try { [IO.File]::Delete($f) } catch { } }
+    foreach ($f in $antwortDatei, $wache, ($wache + '.klein'), ($wache + '.ende'), ($wache + '.ordner')) { try { [IO.File]::Delete($f) } catch { } }
+    if (Test-Path -LiteralPath $probeOrdner) { try { [IO.Directory]::Delete($probeOrdner) } catch { } }
     if (Test-Path -LiteralPath $profilOrdner) { try { Remove-Item -LiteralPath $profilOrdner -Recurse -Force } catch { } }
     Schreib ('fertig: ' + $anzahlOk + ' ok, ' + $anzahlFehler + ' Fehler')
     if ($datei -ne $null) { $datei.Dispose() }

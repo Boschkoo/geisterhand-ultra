@@ -201,7 +201,7 @@ namespace Geisterhand
             return sb.ToString();
         }
 
-        static string ProzessName(uint pid)
+        public static string ProzessName(uint pid)
         {
             try { return Process.GetProcessById((int)pid).ProcessName; } catch { return "?"; }
         }
@@ -576,6 +576,67 @@ namespace Geisterhand
         }
 
         public static string Vollbild(out string grund)
+        {
+            if (Program.AmSchirm) return Blick.Vollbild(out grund);
+            return VollbildHier(out grund);
+        }
+
+        /// <summary>
+        /// Der Blick vom versteckten Bildschirm auf den des Nutzers. Welches Fenster vorn ist, erfährt ein Thread nur für den Schreibtisch, zu dem er
+        /// gehört. Deshalb gehört dieser eine zum Schreibtisch des Nutzers. Er sieht nur nach und hat kein eigenes Fenster.
+        /// </summary>
+        static class Blick
+        {
+            [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern IntPtr OpenDesktopW(string name, int flags, bool inherit, uint access);
+            [DllImport("user32.dll", SetLastError = true)] static extern bool SetThreadDesktop(IntPtr desktop);
+            static readonly object sperre = new object();
+            static readonly System.Threading.AutoResetEvent los = new System.Threading.AutoResetEvent(false), fertig = new System.Threading.AutoResetEvent(false);
+            static System.Threading.Thread faden;
+            static string name, warum;
+
+            /// <summary>Der laufende Auftrag kommt aus der Testreihe und soll das Vollbild vortäuschen. Schaltet den Schutz nur ein, nie aus.</summary>
+            public static bool Probe;
+
+            public static string Vollbild(out string grund)
+            {
+                if (Probe) { grund = "Testreihe"; return "GH Test"; }
+                lock (sperre)
+                {
+                    if (faden == null)
+                    {
+                        faden = new System.Threading.Thread(Lauf) { IsBackground = true };
+                        faden.SetApartmentState(System.Threading.ApartmentState.MTA);      // STA bekäme ein unsichtbares Fenster, und dann ließe sich der Schreibtisch nicht mehr wechseln
+                        faden.Start();
+                        fertig.WaitOne();
+                    }
+                    los.Set();
+                    fertig.WaitOne();
+                    grund = warum;
+                    return name;
+                }
+            }
+
+            static void Lauf()
+            {
+                const uint LesenUndAufzaehlen = 0x0001 | 0x0040;
+                IntPtr d = OpenDesktopW("Default", 0, false, LesenUndAufzaehlen);
+                bool dort = d != IntPtr.Zero && SetThreadDesktop(d);
+                Program.Log(dort ? "Blick auf den Bildschirm des Nutzers steht" : "Kein Blick auf den Bildschirm des Nutzers (Windows-Fehler " + Marshal.GetLastWin32Error() + "): gilt als Vollbild");
+                fertig.Set();
+                while (true)
+                {
+                    bool gefragt = los.WaitOne(1000);      // auch ungefragt jede Sekunde, damit der Nachlauf stimmt
+                    string g = "der Bildschirm des Nutzers ist von hier nicht zu sehen", n = dort ? null : "unbekannt";
+                    if (dort) try { n = VollbildHier(out g); } catch { }
+                    if (gefragt) { name = n; warum = g; fertig.Set(); }
+                }
+            }
+        }
+
+        /// <summary>Für die Dauer eines Auftrags aus der Testreihe.</summary>
+        public static void VollbildProbe(bool an) { Blick.Probe = an; }
+
+        static string VollbildHier(out string grund)
         {
             // Nur für die Testreihe. Der Schalter kann den Schutz einschalten, nie aus.
             if (Environment.GetEnvironmentVariable("GEISTERHAND_VOLLBILD_TEST") == "1") { grund = "Testreihe"; return "GH Test"; }
