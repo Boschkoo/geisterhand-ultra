@@ -1,0 +1,83 @@
+# Trägt jede veröffentlichte Version ins offizielle MCP-Verzeichnis ein (registry.modelcontextprotocol.io).
+# Enters each published version into the official MCP registry (registry.modelcontextprotocol.io).
+#
+# Läuft von selbst, sobald der Ablauf "Release" fertig ist, und wenn sich server.json ändert.
+# Runs by itself once the "Release" workflow has finished, and when server.json changes.
+#
+# Angemeldet wird ohne Passwort und ohne gespeicherten Schlüssel: GitHub weist sich gegenüber dem Verzeichnis selbst aus (OIDC).
+# Sign-in needs no password and no stored key: GitHub proves its own identity to the registry (OIDC).
+#
+# Version, Adresse und Prüfsumme des Pakets kommen aus der Veröffentlichung, nicht aus server.json.
+# Version, address and checksum of the package come from the release, not from server.json.
+#
+# Der Baustein von GitHub und das Werkzeug mcp-publisher sind auf eine feste Fassung festgelegt (checkout v7.0.1, mcp-publisher v1.8.42 mit Prüfsumme).
+# The GitHub action and the mcp-publisher tool are pinned (checkout v7.0.1, mcp-publisher v1.8.42 with checksum).
+name: MCP-Verzeichnis
+
+on:
+  workflow_run:
+    workflows: ['Release']
+    types: [completed]
+  push:
+    branches: [main]
+    paths: ['server.json']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  eintragen:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      # Nach einem Bau zählt dessen Tag, sonst die Version in server.json.
+      - name: Version und Paket bestimmen
+        id: paket
+        env:
+          AUSLOESER: ${{ github.event_name }}
+          TAG_VOM_BAU: ${{ github.event.workflow_run.head_branch }}
+        run: |
+          set -euo pipefail
+          muster='^v[0-9]+\.[0-9]+\.[0-9]+$'
+          tag=""
+          if [ "$AUSLOESER" = "workflow_run" ]; then tag="$TAG_VOM_BAU"; fi
+          if ! [[ "$tag" =~ $muster ]]; then tag="v$(jq -r .version server.json)"; fi
+          if ! [[ "$tag" =~ $muster ]]; then
+            echo "::error::Kein Versions-Tag: $tag"
+            exit 1
+          fi
+          version="${tag#v}"
+          adresse="https://github.com/${GITHUB_REPOSITORY}/releases/download/${tag}/geisterhand-${version}.mcpb"
+          if ! curl -fsSL -o paket.mcpb "$adresse"; then
+            echo "::notice::Zu $tag gibt es noch kein Paket. Der Eintrag folgt, sobald der Ablauf Release fertig ist."
+            echo "da=nein" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          summe="$(sha256sum paket.mcpb | cut -d' ' -f1)"
+          jq --arg v "$version" --arg a "$adresse" --arg s "$summe" \
+            '.version = $v | .packages[0].identifier = $a | .packages[0].fileSha256 = $s' \
+            server.json > eintrag.json
+          cat eintrag.json
+          echo "da=ja" >> "$GITHUB_OUTPUT"
+
+      - name: Werkzeug holen und prüfen
+        if: steps.paket.outputs.da == 'ja'
+        run: |
+          set -euo pipefail
+          curl -fsSL -o werkzeug.tar.gz https://github.com/modelcontextprotocol/registry/releases/download/v1.8.42/mcp-publisher_linux_amd64.tar.gz
+          echo "f4d61a0bff64fb829bb9be5baaa09e9d1fa3f63ada3f25d2017ce3a4109ba694  werkzeug.tar.gz" | sha256sum -c -
+          tar xzf werkzeug.tar.gz mcp-publisher
+
+      - name: Ins Verzeichnis eintragen
+        if: steps.paket.outputs.da == 'ja'
+        run: |
+          set -euo pipefail
+          ./mcp-publisher login github-oidc
+          ./mcp-publisher publish --skip-existing eintrag.json
