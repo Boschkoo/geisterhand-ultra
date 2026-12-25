@@ -184,7 +184,7 @@ namespace Geisterhand
                     string f = S(p, "filter");
                     var z = Sperre.Verdecke(Win.Liste()).Where(x => f == null || Enthaelt(x.Titel, f) || Enthaelt(x.Prozess, f)).Select(x => x.Zeile()).ToList();
                     string grund, voll = Win.Vollbild(out grund);
-                    string kopf = voll == null ? "" : !Win.SchutzAn ? "Der Nutzer ist im Vollbild in " + voll + " (" + grund + "). Arbeiten ist erlaubt, am besten auf dem versteckten Bildschirm; nichts unnötig nach vorn holen.\n" : "Vollbild-Schutz aktiv: Der Nutzer ist in " + voll + " (" + grund + "). Lesen geht, Öffnen und alles, was ein Fenster nach vorn holen kann, wird aufgeschoben.\n";
+                    string kopf = voll == null ? "" : "Der Nutzer ist im Vollbild in " + voll + " (" + grund + "). Bei ihm wird so lange nur nachgesehen (fenster, lesen, text, tabelle, bild, warten, downloads), alles andere wird aufgeschoben. Auf dem versteckten Bildschirm gehen Webseiten weiter: schirm aktion=edge url=... Andere Programme lassen sich dort so lange nur lesen.\n";
                     return T(kopf + (z.Count == 0 ? "Keine Fenster gefunden." : string.Join("\n", z)));
                 }
             },
@@ -199,7 +199,9 @@ namespace Geisterhand
                        "Tabellen tragen den Zusatz [Tabelle: n Zeilen, m Spalten]; große stehen nur als diese eine Zeile da, ihren Inhalt liefert tabelle. " +
                        "Mit geaendert=true kommt nur, was seit dem letzten Lesen neu, anders oder weg ist: das spart nach einem Schritt das erneute Lesen. " +
                        "Namen und Werte sind auf 110 Zeichen gekürzt, den vollen Wortlaut liefert text. bild nur nehmen, wenn hier nichts Brauchbares kommt. " +
-                       "Ohne Treffer kommt \"Nichts gefunden.\"; antwortet das Programm 12 s lang nicht, ist das ein Fehler. Passwörter werden nie gezeigt.",
+                       "Felder ohne Namen zeigen den Text daneben: (bei \"Vorname\"); mit diesem Text sind sie auch über name zu finden. " +
+                       "Liefert ein Fenster gar keine Elemente (Zeichenfläche, selbst gemalte Oberfläche), kommt der Text aus der Texterkennung, je Stück mit einem Punkt x,y für klick. " +
+                       "Ohne Treffer kommt \"Nichts gefunden.\"; wird das Programm in 12 s nicht fertig, kommt eine Teilantwort mit [antwortet nicht] an den fehlenden Stellen; hängt es ganz, ist das ein Fehler. Passwörter werden nie gezeigt.",
                 Params = new[]
                 {
                     new Param("fenster", "string", "Handle (0x...), Programmname oder Teil des Titels; muss auf genau ein Fenster passen. Entfällt, wenn unter angegeben ist."),
@@ -208,12 +210,19 @@ namespace Geisterhand
                     new Param("typ", "string", "Nur Elemente dieser Art, z. B. Button, Edit, Hyperlink, ListItem, CheckBox, MenuItem, TabItem, Text. Lässt sich mit suche verbinden."),
                     new Param("alles", "boolean", "true = auch Elemente zeigen, die gerade nicht im sichtbaren Bereich liegen (Vorgabe false). Bei suche und typ nicht nötig."),
                     new Param("max", "integer", "Höchstzahl Zeilen (Vorgabe 250). Mit dieser Angabe entfällt die Übersicht langer Webseiten, alles kommt der Reihe nach."),
-                    new Param("geaendert", "boolean", "true = nur zeigen, was sich seit dem letzten vollständigen Lesen dieses Fensters (oder der letzten gemeldeten Änderung) getan hat: + neu, ~ anders mit dem Stand davor, - weg. Nur zusammen mit fenster. Wurde das Fenster noch nie gelesen, kommt es ganz.")
+                    new Param("geaendert", "boolean", "true = nur zeigen, was sich seit dem letzten vollständigen Lesen dieses Fensters (oder der letzten gemeldeten Änderung) getan hat: + neu, ~ anders mit dem Stand davor, - weg. Nur zusammen mit fenster. Wurde das Fenster noch nie gelesen, kommt es ganz."),
+                    new Param("texterkennung", "boolean", "true = den Text aus dem Bild des Fensters erkennen statt die Elemente zu lesen, für Text, der nur gemalt ist (Vorgabe false). Antwort: Zeilen mit x,y \"Text\" für klick mit fenster, x und y. Nur mit fenster, dazu suche und max.")
                 },
                 Tun = p =>
                 {
                     int unter = I(p, "unter", 0);
                     IntPtr h = unter > 0 ? IntPtr.Zero : Win.Finde(S(p, "fenster"));
+                    if (B(p, "texterkennung"))
+                    {
+                        if (unter > 0 || S(p, "typ") != null || B(p, "geaendert")) throw new Exception("texterkennung geht nur für ein ganzes Fenster: fenster angeben, dazu höchstens suche und max.");
+                        Win.Wach(h, (uint)Zeit(p), true);
+                        return T(Texterkennung.Lesen(h, S(p, "suche"), I(p, "max", 250)));
+                    }
                     if (B(p, "geaendert"))
                     {
                         if (unter > 0 || S(p, "suche") != null || S(p, "typ") != null) throw new Exception("geaendert geht nur für ein ganzes Fenster: nur fenster angeben, ohne unter, suche und typ.");
@@ -230,7 +239,7 @@ namespace Geisterhand
                        "Erste Wahl für alles Anklickbare. klick nur, wenn das hier nicht wirkt oder ein Doppel- oder Rechtsklick nötig ist; menue für klassische Menüleisten; schreiben oder tasten für Text. " +
                        "Das Fenster darf im Hintergrund sein." + ZielText +
                        " Antwort: was getan wurde, und wenn sich sichtbar etwas geändert hat, eine Zeile \"Danach: ...\" (neues oder geschlossenes Fenster, neuer Titel)." + DanachText +
-                       " Löst alles aus, was der Knopf tut, auch Senden, Kaufen oder Löschen. Fehler: " +
+                       " Löst alles aus, was der Knopf tut. Vor dem Senden, Löschen, Kaufen und Veröffentlichen fragt ein Fenster den Nutzer, das kann bis zu 50 s dauern; ohne sein Ja passiert nichts. Fehler: " +
                        "Element nicht gefunden (mit ähnlichen Namen), ausgegraut, oder \"Ungewiss\", wenn das Programm nicht bestätigt hat: dann nachsehen statt wiederholen.",
                 Params = MitZiel(new Param("aktion", "string", "Ohne Angabe: die übliche Wirkung des Elements. waehlen = einen Eintrag nur auswählen statt öffnen, aufklappen, zuklappen = Menü, Baumeintrag oder Klappliste.") { Werte = new[] { "waehlen", "aufklappen", "zuklappen" } }, Erwarte()),
                 Tun = p => T(Uia.Druecken(NrPflicht(p), S(p, "aktion")))
@@ -241,7 +250,7 @@ namespace Geisterhand
                 Wirkt = true,
                 Text = "Ersetzt den ganzen Inhalt eines Eingabefelds, ohne Tastatur und ohne Fokus, und liest zur Kontrolle nach. " +
                        "Geht auch für das Feld \"Dateiname\" in Dateifenstern und stellt Schieberegler und Drehfelder (dann eine Zahl als text). tasten nehmen, um an der Schreibmarke etwas zu ergänzen, für Tasten wie Enter und für Felder, die Text nicht direkt annehmen; druecken für Kästchen und Listen. " +
-                       "Schickt ein Formular nicht ab." + ZielText +
+                       "In einem klassischen Auswahlfeld wählt es den Eintrag, der so heißt. Schickt ein Formular nicht ab." + ZielText +
                        " Antwort: Feld und Zahl der Zeichen, mit \"Achtung\", wenn danach etwas anderes im Feld steht. Fehler: " +
                        "Feld nicht gefunden, ausgegraut, Zahl außerhalb des Bereichs, oder Passwortfeld (wird immer abgelehnt).",
                 Params = MitZiel(new Param("text", "string", "Der vollständige neue Inhalt; leer = Feld leeren. Bei Reglern eine Zahl im Bereich, den lesen zeigt, z. B. 50 bei \"=20 (0 bis 100)\".", true), Erwarte()),
@@ -299,12 +308,13 @@ namespace Geisterhand
                     new Param("text", "string", "Zeichen, die an der Schreibmarke getippt werden. Ein Zeilenumbruch wird als Enter geschickt."),
                     new Param("taste", "string", "Tasten, durch Leerzeichen getrennt und der Reihe nach gedrückt: enter, tab, esc, backspace, entf, pos1, ende, links, rechts, hoch, runter, bildauf, bildab, leer, f1 bis f12. Kürzel mit Pluszeichen: strg+a, strg+umschalt+s, alt+f4 (strg, alt, umschalt plus eine Taste, ein Buchstabe oder eine Ziffer). Beispiel: \"tab tab enter\"."),
                     new Param("dauer", "integer", "Hält die Taste so viele Millisekunden gedrückt (höchstens 10000) und lässt sie dann los, z. B. runter für 800, um in einer Liste weiterzulaufen. Nur mit genau einer Taste in taste, ohne text und ohne Kürzel."),
+                    new Param("einfuegen", "boolean", "true = den text in einem Stück über die Zwischenablage einfügen statt Zeichen für Zeichen (Vorgabe false). Für lange oder mehrzeilige Texte und Programme, die Getipptes verschlucken; Zeilenumbrüche lösen dabei kein Enter aus. Der Inhalt des Nutzers wird vorher gesichert und danach zurückgestellt; geht das nicht, kommt ein Fehler."),
                     Erwarte()),
                 Tun = p =>
                 {
                     int nr = Nr(p);
                     IntPtr h = nr > 0 ? IntPtr.Zero : Win.Finde(S(p, "fenster"));
-                    return T(Uia.Tasten(nr, h, p.ContainsKey("text") ? p["text"] : null, S(p, "taste"), Math.Max(0, I(p, "dauer", 0))));
+                    return T(Uia.Tasten(nr, h, p.ContainsKey("text") ? p["text"] : null, S(p, "taste"), Math.Max(0, I(p, "dauer", 0)), B(p, "einfuegen")));
                 }
             },
             new Werkzeug
@@ -315,19 +325,30 @@ namespace Geisterhand
                        "Nur nehmen, wenn druecken nicht wirkt, für Doppel- und Rechtsklick oder für einen Punkt aus einem bild. " +
                        "Ein so geöffnetes Aufklappmenü geht mit menue weiter. Ziel: nr oder fenster + name (Mitte des Elements), oder fenster + x + y. " +
                        "Antwort: welcher Fensterteil und Punkt getroffen wurde, nicht ob das Programm reagiert hat: \"Danach: ...\" und die gemeldeten Änderungen beachten, erwarte angeben oder lesen. " +
-                       "Spiele und Programme, die nur auf die echte Maus hören, reagieren nicht. Löst wie ein echter Klick alles aus, auch Senden oder Löschen. " +
-                       "Hat das Element keine sichtbare Fläche, kommt ein Fehler: dann erst rollen.",
+                       "Spiele und Programme, die nur auf die echte Maus hören, reagieren nicht. Löst wie ein echter Klick alles aus; vor dem Senden, Löschen oder Kaufen wird der Nutzer gefragt. " +
+                       "Hat das Element keine sichtbare Fläche, kommt ein Fehler: dann erst rollen. " +
+                       "Mit nach_nr oder nach_x und nach_y wird stattdessen gezogen: linke Taste am Ausgangspunkt drücken, zum Ziel bewegen, loslassen (Regler, Trennleisten, Markieren, Zeichnen). " +
+                       "Das geht nur innerhalb eines Fensters, nicht zwischen zwei Programmen; nimmt das Programm dabei etwas zum Ablegen auf (Dateien, Karten), bricht Geisterhand ab.",
                 Params = MitZiel(
                     new Param("fenster", "string", "Fenster (Handle 0x..., Programmname oder Teil des Titels), zusammen mit name oder mit x und y."),
                     new Param("x", "integer", "Abstand vom linken Fensterrand in Fensterpunkten, immer zusammen mit y. Punkte aus einem verkleinerten bild erst durch den dort genannten Faktor teilen, bei einem Ausschnitt dessen Anfang dazurechnen."),
                     new Param("y", "integer", "Abstand vom oberen Fensterrand in Fensterpunkten, immer zusammen mit x."),
                     new Param("doppelt", "boolean", "true = Doppelklick (Vorgabe false)."),
                     new Param("rechts", "boolean", "true = rechte Maustaste, öffnet meist ein Aufklappmenü (Vorgabe false)."),
+                    new Param("nach_nr", "integer", "Ziehen: Nummer des Elements im selben Fenster, auf dessen Mitte losgelassen wird."),
+                    new Param("nach_x", "integer", "Ziehen: Abstand des Zielpunkts vom linken Fensterrand in Fensterpunkten, immer zusammen mit nach_y."),
+                    new Param("nach_y", "integer", "Ziehen: Abstand des Zielpunkts vom oberen Fensterrand in Fensterpunkten, immer zusammen mit nach_x."),
                     Erwarte()),
                 Tun = p =>
                 {
                     int nr = Nr(p);
                     IntPtr h = nr > 0 ? IntPtr.Zero : Win.Finde(S(p, "fenster"));
+                    if (S(p, "nach_nr") != null || S(p, "nach_x") != null || S(p, "nach_y") != null)
+                    {
+                        if (S(p, "nach_nr") == null && (S(p, "nach_x") == null || S(p, "nach_y") == null)) throw new Exception("Es fehlt nach_x oder nach_y: Das Ziel des Ziehens braucht beide, oder nach_nr.");
+                        if (B(p, "doppelt") || B(p, "rechts")) throw new Exception("Ziehen geht nur mit der linken Taste: ohne doppelt und rechts.");
+                        return T(Uia.Ziehen(nr, h, I(p, "x", 0), I(p, "y", 0), I(p, "nach_nr", 0), I(p, "nach_x", 0), I(p, "nach_y", 0)));
+                    }
                     return T(Uia.Klick(nr, h, I(p, "x", 0), I(p, "y", 0), B(p, "doppelt"), B(p, "rechts")));
                 }
             },
@@ -363,7 +384,7 @@ namespace Geisterhand
                 NurLesen = true,
                 Text = "Fotografiert ein einzelnes Fenster, auch wenn es verdeckt ist, und liefert ein JPEG und eine Zeile mit Größe, Verkleinerung und Lage des Ausschnitts. " +
                        "Nur nehmen, wenn lesen nichts Brauchbares liefert (Spiele, Zeichenflächen, Videos) oder es auf das Aussehen ankommt; lesen ist schneller und gibt Nummern zum Bedienen. " +
-                       "Den ganzen versteckten Bildschirm zeigt schirm aktion=bild. Verändert nichts. Ein minimiertes Fenster ist ein Fehler: erst fensteraktion aktion=zeigen. " +
+                       "Den ganzen versteckten Bildschirm zeigt schirm aktion=bild. Verändert nichts. Ein minimiertes Fenster ist ein Fehler: erst fensteraktion aktion=zeigen. Ist ein Browser ganz verdeckt, steht dabei, dass sein Bild leer oder alt sein kann. " +
                        "Punkte aus dem Bild lassen sich mit klick (x, y) anklicken.",
                 Params = new[]
                 {
@@ -385,8 +406,9 @@ namespace Geisterhand
                        "Nehmen, wenn der Nutzer das Ergebnis sehen soll. " +
                        "Für Arbeit im Hintergrund schirm aktion=start oder aktion=edge, für ein schon offenes Fenster fensteraktion. " +
                        "Vorher mit fenster nachsehen, ob das Programm schon läuft: Jeder Aufruf startet neu. Antwort: " +
-                       "\"Gestartet\", meist mit Prozessnummer und oft bevor das Fenster fertig ist: mit warten titel=... darauf warten. " +
+                       "\"Gestartet\", meist mit Prozessnummer und oft bevor das Fenster fertig ist: mit warten titel=... darauf warten. Hat der Nutzer dafür einen Bildschirm festgelegt, steht auch da, ob er das Fenster dort sieht. " +
                        "Programme für die Befehlszeile öffnen sich minimiert. " +
+                       "Ist der Nutzer im Vollbild (Spiel, Film), startet nichts, und es kommt \"Aufgeschoben\": dann schirm nehmen. " +
                        "Gibt es das Ziel nicht oder steht es auf der Sperrliste des Nutzers, kommt ein Fehler und nichts startet.",
                 Params = new[]
                 {
@@ -410,7 +432,7 @@ namespace Geisterhand
                     new Param("aktion", "string", "edge (mit url), start (mit pfad), fenster, bild, anmelden (mit url), aufraeumen (schließt alle Fenster dort, auch die anderer Aufgaben).", true) { Werte = new[] { "edge", "start", "fenster", "bild", "anmelden", "aufraeumen" } },
                     new Param("breite", "integer", "Für aktion=bild: größte Bildbreite in Bildpunkten (Vorgabe 1400), breitere Bilder werden verkleinert."),
                     new Param("url", "string", "Für aktion=edge und aktion=anmelden: die Webadresse, z. B. https://example.com. Bei anmelden weitermachen, wenn der Nutzer das Fenster geschlossen hat, und sich nie selbst anmelden."),
-                    new Param("pfad", "string", "Für aktion=start: das Programm, am besten als voller Pfad zur exe. Für ein Dokument das Programm angeben und die Datei in argumente. Apps aus dem Microsoft Store, etwa der Editor von Windows 11, gehen stattdessen beim Nutzer auf."),
+                    new Param("pfad", "string", "Für aktion=start: das Programm, am besten als voller Pfad zur exe. Für ein Dokument das Programm angeben und die Datei in argumente. Apps aus dem Microsoft Store, etwa der Editor von Windows 11, gehen stattdessen beim Nutzer auf. Ist er im Vollbild, startet nichts, und es kommt \"Aufgeschoben\"."),
                     new Param("argumente", "string", "Für aktion=start: Zusätze für die Befehlszeile, z. B. ein Dateipfad in Anführungszeichen."),
                     new Param("ordner", "string", "Für aktion=start: Arbeitsordner als voller Pfad. Selten nötig.")
                 },
@@ -499,7 +521,7 @@ namespace Geisterhand
                 Text = "Liest oder bedient klassische Menüleisten (Datei, Bearbeiten ...) und offene Aufklappmenüs (etwa nach klick mit rechts=true), ohne sie mit der Maus aufzuklappen. " +
                        "Menüs moderner Programme und Webseiten stehen stattdessen in lesen und gehen mit druecken; hat das Fenster kein klassisches Menü, sagt das ein Fehler. " +
                        "Ohne waehlen: verändert nichts und zeigt alle Menüpunkte eingerückt, je Zeile einen, mit Tastenkürzel, [x] = angehakt, [aus] = ausgegraut und > = Untermenü. " +
-                       "Mit waehlen: löst den Menüpunkt sofort aus, als hätte ihn jemand angeklickt, auch Speichern, Löschen oder Beenden. " +
+                       "Mit waehlen: löst den Menüpunkt sofort aus, als hätte ihn jemand angeklickt, auch Speichern oder Beenden; vor Löschen, Senden und Ähnlichem wird der Nutzer gefragt. " +
                        "Gibt es den Namen nicht oder mehrfach, kommt ein Fehler mit den Möglichkeiten und nichts passiert.",
                 Params = new[]
                 {
@@ -513,9 +535,9 @@ namespace Geisterhand
             new Werkzeug
             {
                 Name = "fensteraktion",
-                Text = "Verändert ein Fenster selbst, nicht seinen Inhalt: zeigen (ohne es nach vorn zu holen), minimieren, schließen, nach hinten legen, verschieben, Größe ändern oder nach vorn holen. vorn nur nehmen, wenn der Nutzer etwas sehen soll, denn es nimmt ihm den Fokus; lesen und druecken brauchen es nicht. " +
+                Text = "Verändert ein Fenster selbst, nicht seinen Inhalt: zeigen (legt es über die anderen, ohne ihm den Fokus zu geben), minimieren, schließen, nach hinten legen, verschieben, Größe ändern oder nach vorn holen. vorn nur nehmen, wenn der Nutzer etwas sehen soll, denn es nimmt ihm den Fokus; lesen und druecken brauchen es nicht. " +
                        "Für Knöpfe im Fenster druecken nehmen, um den versteckten Bildschirm ganz zu leeren schirm aktion=aufraeumen. " +
-                       "Antwort: eine Zeile, was veranlasst wurde. schliessen wirkt wie das X: " +
+                       "Antwort: eine Zeile, was veranlasst wurde, bei zeigen auch, wenn das Fenster verdeckt bleibt. schliessen wirkt wie das X: " +
                        "Das Programm kann nach dem Speichern fragen und offen bleiben, deshalb mit fenster nachsehen. " +
                        "Passt kein Fenster oder mehr als eins, kommt ein Fehler mit den Fenstern zur Auswahl und nichts ändert sich.",
                 Params = new[]
@@ -553,9 +575,11 @@ namespace Geisterhand
                 throw new Exception("warten braucht entweder titel oder fenster zusammen mit suche (oder typ).");
             var ende = DateTime.UtcNow.AddSeconds(sek);
             var start = DateTime.UtcNow;
+            string stumm = null;      // Das Programm ist gerade beschäftigt: Dann ist offen, ob das Gesuchte da ist, und gewartet wird bis zur eigenen Frist.
             while (true)
             {
                 Program.StoppPruefen();
+                stumm = null;
                 bool da = false;
                 string info = "";
                 if (titel != null)
@@ -570,14 +594,19 @@ namespace Geisterhand
                     try { h = Win.Finde(fenster); } catch { }
                     if (h != IntPtr.Zero)
                     {
-                        try { da = Uia.Zaehle(h, suche, typ, 8000) > 0; } catch (TimeoutException) { }
-                        if (da && !weg) info = Uia.Lesen(h, 0, suche, typ, true, 8, 8000);
+                        try
+                        {
+                            da = Uia.Zaehle(h, suche, typ, 8000) > 0;
+                            if (da && !weg) info = Uia.Lesen(h, 0, suche, typ, true, 8, 8000);
+                        }
+                        catch (TimeoutException) { stumm = "Das Programm hat zuletzt nicht rechtzeitig geantwortet."; }
+                        catch (HaengtException x) { stumm = x.Message; }
                     }
                 }
                 string dauer = (DateTime.UtcNow - start).TotalSeconds.ToString("0.#", CultureInfo.InvariantCulture) + " s";
-                if (da != weg) return T(weg ? "Verschwunden nach " + dauer + "." : "Da nach " + dauer + ":\n" + info);
+                if (stumm == null && da != weg) return T(weg ? "Verschwunden nach " + dauer + "." : "Da nach " + dauer + ":\n" + info);
                 if (DateTime.UtcNow > ende)
-                    return new Ergebnis { Fehler = true, Text = "Zeit abgelaufen (" + sek + " s): " + (weg ? "ist immer noch da." : "ist nicht erschienen.") + (weg ? "" : FensterHinweis(titel ?? fenster, titel != null)) };
+                    return new Ergebnis { Fehler = true, Text = "Zeit abgelaufen (" + sek + " s): " + (weg ? (stumm == null ? "ist immer noch da." : "ob es weg ist, ließ sich nicht sehen.") : "ist nicht erschienen.") + (stumm != null ? " " + stumm : weg ? "" : FensterHinweis(titel ?? fenster, titel != null)) };
                 Thread.Sleep(350);
             }
         }
@@ -772,6 +801,15 @@ namespace Geisterhand
         static readonly HashSet<string> MitErwartung = new HashSet<string> { "druecken", "schreiben", "tasten", "klick", "menue" };
 
         /// <summary>Das Fenster, um das es bei einem Aufruf geht, soweit es sich vorab sagen lässt. Zero, wenn nicht.</summary>
+        /// <summary>Das gemeinte Fenster, sonst derselbe Fehler, den das Werkzeug selbst melden würde. Zero = keins angegeben.</summary>
+        public static IntPtr ZielOderFehler(Dictionary<string, string> p)
+        {
+            int nr = I(p, "nr", 0);
+            if (nr > 0) return (IntPtr)Refs.Hole(nr).Hwnd;
+            string f = S(p, "fenster");
+            return f == null ? IntPtr.Zero : Win.Finde(f);
+        }
+
         static IntPtr ZielVorab(Dictionary<string, string> p)
         {
             try
@@ -790,6 +828,7 @@ namespace Geisterhand
         /// </summary>
         static Ergebnis Tue(Werkzeug w, Dictionary<string, string> p)
         {
+            Vollbildregel.Pruefe(w, p);      // vor allem anderen: Danach dürfte es nichts mehr geben, was den Nutzer aus dem Spiel holt
             var fern = Admin.Vielleicht(w.Name, p);      // dort wird auch die Erwartung geprüft
             if (fern != null) return fern;
             string erw = S(p, "erwarte");
@@ -814,9 +853,11 @@ namespace Geisterhand
         // ---------------------------------------------------------------- Schutz gegen Leerlauf
 
         // Derselbe Schritt immer wieder, ohne dass sich etwas tut: So verbrennt eine KI Zeit und Guthaben. Geisterhand zählt mit,
-        // warnt beim dritten Mal und führt den fünften nicht mehr aus. Gezählt wird nur, was nachweislich nichts bewirkt hat.
+        // warnt beim dritten Mal und führt den fünften nicht mehr aus. Gezählt wird nur, was nachweislich nichts bewirkt hat. Ließ sich das nicht
+        // prüfen, bleibt der Zähler stehen: Es zählt nicht, und es löscht auch nichts. Sonst fiele der Schutz auf einem langsamen Rechner still aus.
         static readonly HashSet<string> LeerlaufWerkzeuge = new HashSet<string> { "druecken", "klick", "menue", "rollen" };
-        static readonly Dictionary<string, int> leerlauf = new Dictionary<string, int>();
+        class Zaehlung { public int Leer, Offen; public long Wann; }
+        static readonly Dictionary<string, Zaehlung> leerlauf = new Dictionary<string, Zaehlung>();
         const int LeerlaufWarnung = 3, LeerlaufSperre = 4;
 
         static string Kennung(Werkzeug w, Dictionary<string, string> p)
@@ -850,13 +891,15 @@ namespace Geisterhand
             }
             bool wacht = LeerlaufWerkzeuge.Contains(w.Name) && (w.Name != "menue" || S(p, "waehlen") != null);
             string kennung = wacht ? Kennung(w, p) : null;
+            bool wieder = false;      // lief genau dieser Schritt schon, ohne dass seitdem eine Wirkung bekannt wurde?
             if (wacht)
             {
                 bool genug;
                 lock (leerlauf)
                 {
-                    int zahl;
-                    genug = leerlauf.TryGetValue(kennung, out zahl) && zahl >= LeerlaufSperre;
+                    Zaehlung z;
+                    wieder = leerlauf.TryGetValue(kennung, out z);
+                    genug = wieder && z.Leer >= LeerlaufSperre;
                     if (genug) leerlauf.Remove(kennung);
                 }
                 if (genug)
@@ -873,9 +916,11 @@ namespace Geisterhand
             Program.Unterwegs = false;
             Program.OhneWirkung = false;
             Program.Notiz = null;
+            Program.Vermerk = null;
             bool halten = B(p, "halten");
             var lage = w.Wirkt && !halten && !Program.AmAdmin ? Lage.Vorher() : null;
-            if (lage != null && w.Name != "folge" && S(p, "name") == null) Lage.Frisch(ZielVorab(p));
+            if (lage != null && wieder && w.Name != "rollen") lage.VorWiederholung(ZielVorab(p));
+            else if (lage != null && w.Name != "folge" && S(p, "name") == null) Lage.Frisch(ZielVorab(p));
             var uhr = System.Diagnostics.Stopwatch.StartNew();
             string technik = null;
             Ergebnis e;
@@ -884,7 +929,7 @@ namespace Geisterhand
             if (sperre) Win.FokusSperre(true);
             try
             {
-                var t = Task.Run(() => Tue(w, p));      // immer auf einem Hintergrund-Thread, nie auf dem Fenster-Thread
+                var t = Task.Run(() => { if (wieder) Program.StoppPruefen(); return Tue(w, p); });      // immer auf einem Hintergrund-Thread, nie auf dem Fenster-Thread
                 t.Wait();
                 e = t.Result;
             }
@@ -920,18 +965,29 @@ namespace Geisterhand
             if (wacht)
             {
                 // Nichts bewirkt heißt: Der Inhalt wurde verglichen und ist gleich geblieben (beim Rollen: Die Ansicht stand schon am Ende).
-                bool leer = !e.Fehler && (w.Name == "rollen" ? Program.OhneWirkung : lage != null && lage.Verglichen && !lage.Wirkung);
-                int zahl = 0;
-                lock (leerlauf)
-                {
-                    if (!leer) leerlauf.Clear();      // es hat sich etwas getan (oder es ließ sich nicht sagen): Was vorher nichts bewirkte, kann jetzt wirken
-                    else
+                var stand = w.Name == "rollen" ? (Program.OhneWirkung ? Wirkstand.Nichts : Wirkstand.Bewirkt) : lage != null ? lage.Stand : Wirkstand.Ungeprueft;
+                int zahl = 0, offen = 0;
+                if (lief)      // ein Fehler hat nichts ausgeführt: Er belegt keine Wirkung und ist auch keine Wiederholung
+                    lock (leerlauf)
                     {
-                        if (leerlauf.Count > 16) leerlauf.Clear();
-                        leerlauf.TryGetValue(kennung, out zahl);
-                        leerlauf[kennung] = ++zahl;
+                        if (stand == Wirkstand.Bewirkt) leerlauf.Clear();      // es hat sich etwas getan: Was vorher nichts bewirkte, kann jetzt wirken
+                        else
+                        {
+                            Zaehlung z;
+                            if (!leerlauf.TryGetValue(kennung, out z))
+                            {
+                                if (leerlauf.Count > 16) leerlauf.Remove(leerlauf.OrderBy(x => x.Value.Wann).First().Key);
+                                leerlauf[kennung] = z = new Zaehlung();
+                            }
+                            z.Wann = Environment.TickCount64;
+                            if (stand == Wirkstand.Nichts) zahl = ++z.Leer; else { z.Offen++; offen = z.Leer + z.Offen; }
+                        }
                     }
-                }
+                // Nur bei Wiederholungen: Beim ersten Mal in einem großen Fenster ist ein ausgelassener Vergleich der Normalfall.
+                // Mit halten=true wird mit Absicht nicht nachgesehen, und im Admin-Dienst sagt es der fragende Prozess: In beiden Fällen gibt es keine Lage.
+                if (wieder && offen > 0 && lage != null)
+                    e.Text = e.Text.TrimEnd('\n') + "\nUngeprüft: Ob dieser Schritt etwas bewirkt hat, ließ sich nicht feststellen." +
+                             (offen >= LeerlaufWarnung ? " Genau dieser Schritt lief jetzt " + offen + "-mal. Vor dem nächsten Mal mit lesen oder bild nachsehen." : "");
                 if (zahl >= LeerlaufWarnung)
                     e.Text = e.Text.TrimEnd('\n') + "\nLeerlauf: Genau dieser Schritt hat jetzt " + zahl + "-mal nacheinander nichts bewirkt. Nicht weiter wiederholen, sondern mit lesen oder bild prüfen, ob das Ziel stimmt.";
             }

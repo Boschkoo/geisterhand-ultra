@@ -172,7 +172,26 @@ namespace Geisterhand
             return StarteAuf(null, Konsole.Conhost, "\"" + voll + "\"" + (string.IsNullOrEmpty(argumente) ? "" : " " + argumente), ordner, (short)(m == null ? 7 : 4), wo);
         }
 
+        /// <summary>
+        /// Startet Geisterhand selbst auf dem sichtbaren Schreibtisch des Nutzers, auch von einem Prozess auf dem versteckten aus. Nimmt keinen Fokus.
+        /// Gibt den Griff des Prozesses zurück: Über ihn kommt der Rückgabewert; der Aufrufer schließt ihn.
+        /// </summary>
+        public static IntPtr StarteSichtbar(string argumente)
+        {
+            IntPtr griff;
+            StarteAuf("WinSta0\\Default", ExePfad(), argumente, null, 4, null, out griff);      // SW_SHOWNOACTIVATE
+            return griff;
+        }
+
         static int StarteAuf(string desktop, string pfad, string argumente, string ordner, short zeigen, Point? wo = null)
+        {
+            IntPtr griff;
+            int id = StarteAuf(desktop, pfad, argumente, ordner, zeigen, wo, out griff);
+            CloseHandle(griff);
+            return id;
+        }
+
+        static int StarteAuf(string desktop, string pfad, string argumente, string ordner, short zeigen, Point? wo, out IntPtr griff)
         {
             // Ein Anführungszeichen im Pfad würde ihn vorzeitig beenden, und der Rest liefe an den Prüfungen vorbei. Echte Pfade haben keins.
             if (pfad.Contains("\"")) throw new Exception("Der Pfad enthält ein Anführungszeichen. Zusätze gehören in argumente.");
@@ -195,7 +214,8 @@ namespace Geisterhand
                                                        : "Start auf dem versteckten Bildschirm fehlgeschlagen (Windows-Fehler " + nr + ").");
             }
             int id = pi.dwProcessId;
-            CloseHandle(pi.hThread); CloseHandle(pi.hProcess);
+            CloseHandle(pi.hThread);
+            griff = pi.hProcess;
             return id;
         }
 
@@ -557,6 +577,7 @@ namespace Geisterhand
             var po = new JsonObject();
             foreach (var kv in p) po[kv.Key] = kv.Value;
             anfrage["p"] = po;
+            if (Environment.GetEnvironmentVariable("GEISTERHAND_VOLLBILD_TEST") == "1") anfrage["voll"] = true;      // nur die Testreihe, macht nur strenger
             // Reißt die Verbindung ab, nachdem ein bedienender Auftrag schon beim Arbeitsprozess war, ist offen, ob er noch ausgeführt wurde.
             var wk = Werkzeuge.Finde(werkzeug);
             bool wirkt = wk != null && wk.Wirkt;
@@ -921,12 +942,13 @@ namespace Geisterhand
                                     string id = (string)o["id"] ?? "";
                                     bool weg;
                                     lock (standSperre) { weg = vorab.Remove(id); Program.Abbruch = false; laufend = id; }
+                                    Win.VollbildProbe(o["voll"] != null);
                                     try
                                     {
                                         e = weg ? new Ergebnis { Fehler = true, Text = Fehlerhilfe.Ergaenze("Abgebrochen, bevor es losging: Die KI-Anwendung hat diesen Auftrag zurückgenommen.", false) }
                                                 : Werkzeuge.Aufruf(wk, p);
                                     }
-                                    finally { lock (standSperre) { laufend = null; Program.Abbruch = false; } }
+                                    finally { Win.VollbildProbe(false); lock (standSperre) { laufend = null; Program.Abbruch = false; } }
                                 }      // Werkzeuge nacheinander, Bilder dürfen nebenher laufen
                                 antwort["t"] = e.Text;
                                 antwort["f"] = e.Fehler;

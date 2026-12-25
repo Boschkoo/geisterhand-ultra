@@ -25,7 +25,7 @@ namespace Geisterhand
 
     static class Program
     {
-        public const string Version = "0.14.0";
+        public const string Version = "0.15.0";
 
         public static readonly string Ordner =
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Geisterhand");
@@ -41,6 +41,9 @@ namespace Geisterhand
 
         /// <summary>Hinweis aus dem laufenden Schritt, der an die Antwort gehört (zum Beispiel: mehrere Elemente heißen gleich).</summary>
         public static volatile string Notiz;
+
+        /// <summary>Steht nur im Verlauf, für den Nutzer: etwas Besonderes an diesem Schritt. Verlauf.Schreibe holt es ab.</summary>
+        public static volatile string Vermerk;
 
         /// <summary>Die KI-Anwendung hat den laufenden Auftrag zurückgenommen (der Nutzer hat dort auf Abbrechen gedrückt).</summary>
         public static volatile bool Abbruch;
@@ -196,6 +199,7 @@ namespace Geisterhand
                 return 0;
             }
             if (args[0] == "autostart") { Environment.SetEnvironmentVariable("GEISTERHAND_LEISE", "1"); Gui.Start(); return 0; }
+            if (args[0] == "rueckfrage") return Rueckfrage.Lauf(args.Length > 1 ? args[1] : null);      // das Fenster, das den Nutzer vor heiklen Schritten fragt
             if (args[0] == "admindienst") return Admin.Dienst(args.Length > 1 ? args[1] : null);
             if (args[0] == "schirmdienst") { Schirm.Dienst(args.Length > 1 ? args[1] : null); return 0; }
 

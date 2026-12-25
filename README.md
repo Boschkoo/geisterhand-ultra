@@ -14,6 +14,13 @@ Geisterhand ("ghost hand") gives your AI an invisible Windows desktop of its own
 
 Geisterhand Ultra is the successor of the [first Geisterhand](https://github.com/Boschkoo/geisterhand) and starts with version 0.14.0. It is faster, tells the AI after every step exactly what changed, and protects passwords and access keys from the start. It is new and has only been tested on one PC with Windows 11 so far. If something does not work, please [open an issue](https://github.com/Boschkoo/geisterhand-ultra/issues).
 
+## New in 0.15.0
+
+- **Asks you first.** Before the AI sends, deletes, buys or publishes something, a small window opens on your screen. Only your mouse click releases the step. It takes no focus, and without an answer nothing happens.
+- **Text recognition.** Windows that cannot be read as text are now read through their picture, with the recognition built into Windows and without anything leaving your PC.
+- **Difficult programs.** A partial answer instead of nothing if a program is too slow. Open dialogs are named. Fields without a name can be found by the text next to them, and old drop-down fields can be set.
+- **Pasting and dragging.** Long texts go in through the clipboard in one piece, and its content is yours again afterwards. Sliders and splitters can be dragged, inside one window.
+
 ## New in 0.14.0
 
 - **Only what changed.** After a step the answer lists the lines in the window that are new, different or gone, with numbers to go on with. The AI does not have to read the window again. `lesen` with `geaendert=true` returns the same on request.
@@ -55,7 +62,8 @@ To measure it yourself: `tests\messen.ps1`.
 - **A screen of its own, if you like.** On first start you choose which of your monitors belongs to Geisterhand. It either shows the hidden screen there or works there in the open. One monitor is enough; the hidden screen is virtual.
 - **Windows as text.** Reads buttons, fields, lists and tables through Windows UI Automation, so screenshots are rarely needed.
 - **Tells the AI what happened.** After a step it reports new or closed windows, changed titles and the changed lines in the window. Errors say whether the step may have arrived.
-- **Full-screen guard (off by default).** When switched on: while you are in a game, film or presentation, anything that could steal your focus is postponed.
+- **Full-screen guard.** While you are in a game, film or presentation, your own desktop is only looked at. Nothing is opened, clicked, typed or scrolled there, because any program could bring itself to the front. Work on web pages continues on the hidden screen, and you can watch it on a second monitor. Other programs wait, because they can make Windows open something, and that would appear on your desktop.
+- **Question before sensitive steps.** Sending, deleting, buying, publishing and transferring need your click. You can allow everything for 15 minutes or switch the question off.
 - **Stop switch.** `Ctrl + Alt + Pause` stops the assistant at once (while the Geisterhand window is running).
 - **Cancel works.** If you cancel in your AI app, Geisterhand stops waiting and skips the remaining steps. A single click that is already on its way still goes through.
 - **Block list and built-in protection.** Programs the assistant may not read, operate or capture. Your list is empty by default; password managers and crypto wallets are blocked anyway.
@@ -67,6 +75,7 @@ Geisterhand gives an AI wide access to your PC. It can reach every window you ca
 
 - Password fields are neither read nor filled in by the assistant. You sign in yourself.
 - The block list and the built-in protection match program names and window titles. They protect against accidents. **They are not a sandbox**: an assistant that can also start programs or run commands has other ways in.
+- The question goes by the label of a button or menu item. A button that is only a picture or says "OK" is not covered, nor is Enter in a chat field. If you are not at the PC, such steps are left undone; for unattended work you have to switch the question off beforehand.
 - Redaction recognises known forms of access keys and valid card numbers, also when an expiry date or a security code follows. It does not recognise a password that is written as ordinary text in a document. It does not apply to pictures (`bild`). It keeps such data from reaching the AI in passing; it does not stop an AI that is determined to get it.
 - After you sign in to a website on the hidden screen, the assistant can use that session too.
 - Windows security prompts (administrator rights, sign-in) can never be answered by the assistant.
@@ -87,10 +96,10 @@ On Linux the MCP server starts, but only so that directories can list its tools 
 
 ## Test
 
-`tests\reihe.ps1` operates its own test window and two test pages on the hidden screen and checks every tool, the change reports, redaction, the built-in protection and the behaviour on errors: 133 checks in about three and a half minutes. The hidden screen has to be empty for it.
+`tests\reihe.ps1` operates two test windows of its own and two test pages on the hidden screen and checks every tool, the change reports, redaction, the built-in protection, the question, text recognition and the behaviour on errors: 248 checks in about seven minutes. `tests\vollbild.ps1` checks on a real screen that no step takes you out of a full-screen program. The hidden screen has to be empty for it.
 
 ```
-powershell -ExecutionPolicy Bypass -File tests\reihe.ps1 -exe C:\path\to\geisterhand.exe -version 0.14.0
+powershell -ExecutionPolicy Bypass -File tests\reihe.ps1 -exe C:\path\to\geisterhand.exe -version 0.15.0
 ```
 
 Redaction also has a test of its own that needs no window and runs with every build (56 cases):
@@ -147,6 +156,8 @@ Claude Code asks where `geisterhand.exe` is.
 ## Known limits
 
 - Games and programs that only react to the real mouse cannot be operated.
+- Dragging works only inside one window, not between two programs. Moving files or cards by drag and drop does not work.
+- Text recognition needs a Windows language pack with text recognition and can get single characters wrong.
 - Programs running as administrator can only be reached if you switch on admin mode.
 - The report of what changed is available for windows that can be read in less than 0.8 seconds. For very large windows it stays with new windows and titles.
 
@@ -163,7 +174,7 @@ Geisterhand Ultra learned from 25 open projects for computer control. It took id
 - **Tables, long lists and programs that hang:** [FlaUI/FlaUI](https://github.com/FlaUI/FlaUI), [CursorTouch/Windows-MCP](https://github.com/CursorTouch/Windows-MCP)
 - **Mouse wheel and keys without the real mouse:** [AutoHotkey/AutoHotkey](https://github.com/AutoHotkey/AutoHotkey), [walidboulanouar/freefall](https://github.com/walidboulanouar/freefall)
 - **Blocking password managers, blacking out secrets:** [walidboulanouar/freefall](https://github.com/walidboulanouar/freefall), [screenpipe/screenpipe](https://github.com/screenpipe/screenpipe)
-- **Noted for later versions (asking the user first, text recognition, older programs, Excel and Word directly, remembered sequences):** [wonderwhy-er/DesktopCommanderMCP](https://github.com/wonderwhy-er/DesktopCommanderMCP), [bytebot-ai/bytebot](https://github.com/bytebot-ai/bytebot), [simular-ai/Agent-S](https://github.com/simular-ai/Agent-S), [microsoft/OmniParser](https://github.com/microsoft/OmniParser), [pywinauto/pywinauto](https://github.com/pywinauto/pywinauto), [microsoft/UFO](https://github.com/microsoft/UFO), [browserbase/stagehand](https://github.com/browserbase/stagehand), [jamesstringer90/appsandbox](https://github.com/jamesstringer90/appsandbox), [bytedance/UI-TARS-desktop](https://github.com/bytedance/UI-TARS-desktop), [anthropics/claude-quickstarts](https://github.com/anthropics/claude-quickstarts), [ChromeDevTools/chrome-devtools-mcp](https://github.com/ChromeDevTools/chrome-devtools-mcp)
+- **Asking the user first, text recognition and older programs, plus ideas noted for later (Excel and Word directly, remembered sequences):** [wonderwhy-er/DesktopCommanderMCP](https://github.com/wonderwhy-er/DesktopCommanderMCP), [bytebot-ai/bytebot](https://github.com/bytebot-ai/bytebot), [simular-ai/Agent-S](https://github.com/simular-ai/Agent-S), [microsoft/OmniParser](https://github.com/microsoft/OmniParser), [pywinauto/pywinauto](https://github.com/pywinauto/pywinauto), [microsoft/UFO](https://github.com/microsoft/UFO), [browserbase/stagehand](https://github.com/browserbase/stagehand), [jamesstringer90/appsandbox](https://github.com/jamesstringer90/appsandbox), [bytedance/UI-TARS-desktop](https://github.com/bytedance/UI-TARS-desktop), [anthropics/claude-quickstarts](https://github.com/anthropics/claude-quickstarts), [ChromeDevTools/chrome-devtools-mcp](https://github.com/ChromeDevTools/chrome-devtools-mcp)
 
 ## License
 

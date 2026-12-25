@@ -14,6 +14,13 @@ Geisterhand gibt deiner KI einen eigenen, unsichtbaren Windows-Desktop. Dort öf
 
 Geisterhand Ultra ist der Nachfolger des [ersten Geisterhand](https://github.com/Boschkoo/geisterhand) und beginnt mit Version 0.14.0. Sie ist schneller, sagt der KI nach jedem Schritt genau, was sich geändert hat, und schützt Passwörter und Zugangsschlüssel von vornherein. Sie ist neu und bisher nur auf einem PC mit Windows 11 getestet. Wenn etwas nicht klappt, [melde es bitte](https://github.com/Boschkoo/geisterhand-ultra/issues).
 
+## Neu in 0.15.0
+
+- **Fragt dich vorher.** Bevor die KI etwas absendet, löscht, kauft oder veröffentlicht, geht auf deinem Bildschirm ein kleines Fenster auf. Erst dein Mausklick gibt den Schritt frei. Es nimmt dir keinen Fokus, und ohne Antwort passiert nichts.
+- **Texterkennung.** Fenster, die sich nicht als Text lesen lassen, liest Geisterhand jetzt über ihr Bild, mit der Texterkennung von Windows und ohne dass etwas deinen PC verlässt.
+- **Schwierige Programme.** Teilantwort statt nichts, wenn ein Programm zu langsam ist. Offene Dialoge werden genannt. Felder ohne Namen sind über ihre Beschriftung zu finden, alte Auswahlfelder lassen sich stellen.
+- **Einfügen und Ziehen.** Lange Texte gehen in einem Stück über die Zwischenablage, deren Inhalt danach wieder deiner ist. Regler und Trennleisten lassen sich ziehen, innerhalb eines Fensters.
+
 ## Neu in 0.14.0
 
 - **Nur das Geänderte.** Nach einem Schritt steht in der Antwort, welche Zeilen im Fenster neu, anders oder weg sind, gleich mit Nummern zum Weiterarbeiten. Die KI muss das Fenster nicht noch einmal lesen. `lesen` mit `geaendert=true` liefert dasselbe auf Wunsch.
@@ -55,7 +62,8 @@ Nachmessen: `tests\messen.ps1`.
 - **Ein eigener Bildschirm, wenn du willst.** Beim ersten Start wählst du, welcher deiner Monitore Geisterhand gehört. Er zeigt dort den versteckten Bildschirm oder arbeitet offen darauf. Ein Monitor reicht aus, der versteckte Bildschirm ist virtuell.
 - **Fenster als Text.** Knöpfe, Felder, Listen und Tabellen kommen über die Windows-Bedienschnittstelle. Bildschirmfotos sind selten nötig.
 - **Sagt der KI, was passiert ist.** Nach einem Schritt meldet es neue oder geschlossene Fenster, geänderte Titel und die geänderten Zeilen im Fenster. Bei Fehlern steht dabei, ob der Schritt angekommen sein kann.
-- **Vollbild-Schutz (von Haus aus aus).** Eingeschaltet gilt: Solange du in einem Spiel, Film oder einer Präsentation bist, wird alles aufgeschoben, was dir den Fokus nehmen könnte.
+- **Vollbild-Schutz.** Solange du in einem Spiel, Film oder einer Präsentation bist, wird bei dir nur nachgesehen. Geöffnet, gedrückt, getippt und gerollt wird dort nichts, denn jedes Programm könnte sich dabei nach vorn holen. Auf dem versteckten Bildschirm geht die Arbeit an Webseiten weiter, und auf einem zweiten Monitor kannst du dabei zusehen. Andere Programme warten, denn sie können Windows etwas öffnen lassen, und das ginge bei dir auf.
+- **Rückfrage vor heiklen Schritten.** Senden, Löschen, Kaufen, Veröffentlichen und Überweisen brauchen deinen Klick. Du kannst 15 Minuten lang alles erlauben oder die Rückfrage ganz abschalten.
 - **Stopp-Schalter.** `Strg + Alt + Pause` hält die KI sofort an, solange das Geisterhand-Fenster läuft.
 - **Abbrechen wirkt.** Brichst du in deiner KI-Anwendung ab, hört Geisterhand auf zu warten und lässt die restlichen Schritte weg. Ein einzelner Klick, der schon unterwegs ist, kommt noch an.
 - **Sperrliste und Grundschutz.** Programme, die die KI nicht lesen, bedienen oder fotografieren darf. Deine Liste ist am Anfang leer, Passwort-Manager und Krypto-Wallets sind trotzdem gesperrt.
@@ -67,6 +75,7 @@ Geisterhand gibt einer KI weitreichenden Zugriff auf deinen PC. Sie erreicht jed
 
 - Passwortfelder liest die KI nicht und füllt sie nicht aus. Du meldest dich selbst an.
 - Sperrliste und Grundschutz vergleichen Programmnamen und Fenstertitel. Sie schützen vor Versehen, **sind aber keine Abschottung**: Eine KI, die auch Programme starten oder Befehle ausführen kann, hat andere Wege.
+- Die Rückfrage richtet sich nach der Aufschrift eines Knopfs oder Menüpunkts. Ein Knopf, der nur ein Bild ist oder „OK“ heißt, fällt nicht darunter, und Enter in einem Chat-Feld auch nicht. Bist du nicht am PC, bleiben solche Schritte liegen; für unbeaufsichtigte Abläufe musst du sie vorher abschalten.
 - Das Schwärzen erkennt bekannte Formen von Zugangsschlüsseln und gültige Kartennummern, auch wenn Ablaufdatum oder Prüfnummer dahinter stehen. Ein Passwort, das als gewöhnlicher Text in einem Dokument steht, erkennt es nicht. Für Bilder (`bild`) gilt es nicht. Es verhindert, dass so etwas nebenbei bei der KI landet; eine KI, die es darauf anlegt, hält es nicht auf.
 - Meldest du dich auf dem versteckten Bildschirm bei einer Website an, kann auch die KI diese Anmeldung nutzen.
 - Sicherheitsabfragen von Windows (Admin-Rechte, Anmeldung) kann die KI nie beantworten.
@@ -87,10 +96,10 @@ Unter Linux startet der MCP-Anschluss zwar, aber nur, damit Verzeichnisse seine 
 
 ## Prüfen
 
-`tests\reihe.ps1` bedient ein eigenes Testfenster und zwei Testseiten auf dem versteckten Bildschirm und prüft dabei jedes Werkzeug, die Änderungsmeldungen, Schwärzen, Grundschutz und das Verhalten bei Fehlern: 133 Prüfungen in rund dreieinhalb Minuten. Der versteckte Bildschirm muss dafür leer sein.
+`tests\reihe.ps1` bedient zwei eigene Testfenster und zwei Testseiten auf dem versteckten Bildschirm und prüft dabei jedes Werkzeug, die Änderungsmeldungen, Schwärzen, Grundschutz, Rückfrage, Texterkennung und das Verhalten bei Fehlern: 248 Prüfungen in rund sieben Minuten. `tests\vollbild.ps1` prüft auf einem echten Bildschirm, dass kein Schritt dich aus einem Programm im Vollbild holt. Der versteckte Bildschirm muss dafür leer sein.
 
 ```
-powershell -ExecutionPolicy Bypass -File tests\reihe.ps1 -exe C:\Pfad\zu\geisterhand.exe -version 0.14.0
+powershell -ExecutionPolicy Bypass -File tests\reihe.ps1 -exe C:\Pfad\zu\geisterhand.exe -version 0.15.0
 ```
 
 Das Schwärzen hat zusätzlich eine eigene Prüfung, die kein Fenster braucht und bei jedem Bau mitläuft (56 Fälle):
@@ -147,6 +156,8 @@ Claude Code fragt dabei, wo `geisterhand.exe` liegt.
 ## Bekannte Grenzen
 
 - Spiele und Programme, die nur auf die echte Maus reagieren, lassen sich nicht bedienen.
+- Ziehen geht nur innerhalb eines Fensters, nicht zwischen zwei Programmen. Dateien oder Karten per Ziehen und Ablegen zu verschieben geht nicht.
+- Die Texterkennung braucht ein Sprachpaket von Windows mit Texterkennung und kann sich bei einzelnen Zeichen irren.
 - Programme, die als Administrator laufen, sind nur erreichbar, wenn du den Admin-Modus einschaltest.
 - Die Meldung, was sich geändert hat, gibt es für Fenster, die sich in weniger als 0,8 Sekunden lesen lassen. Bei sehr großen Fenstern bleibt es bei neuen Fenstern und Titeln.
 
@@ -163,7 +174,7 @@ Geisterhand Ultra hat von 25 offenen Projekten zur Computersteuerung gelernt. Ü
 - **Tabellen, lange Listen und Programme, die hängen:** [FlaUI/FlaUI](https://github.com/FlaUI/FlaUI), [CursorTouch/Windows-MCP](https://github.com/CursorTouch/Windows-MCP)
 - **Mausrad und Tasten ohne die echte Maus:** [AutoHotkey/AutoHotkey](https://github.com/AutoHotkey/AutoHotkey), [walidboulanouar/freefall](https://github.com/walidboulanouar/freefall)
 - **Passwort-Manager sperren, Geheimes schwärzen:** [walidboulanouar/freefall](https://github.com/walidboulanouar/freefall), [screenpipe/screenpipe](https://github.com/screenpipe/screenpipe)
-- **Vorgemerkt für spätere Versionen (Rückfrage beim Nutzer, Texterkennung, ältere Programme, Excel und Word direkt, gemerkte Abläufe):** [wonderwhy-er/DesktopCommanderMCP](https://github.com/wonderwhy-er/DesktopCommanderMCP), [bytebot-ai/bytebot](https://github.com/bytebot-ai/bytebot), [simular-ai/Agent-S](https://github.com/simular-ai/Agent-S), [microsoft/OmniParser](https://github.com/microsoft/OmniParser), [pywinauto/pywinauto](https://github.com/pywinauto/pywinauto), [microsoft/UFO](https://github.com/microsoft/UFO), [browserbase/stagehand](https://github.com/browserbase/stagehand), [jamesstringer90/appsandbox](https://github.com/jamesstringer90/appsandbox), [bytedance/UI-TARS-desktop](https://github.com/bytedance/UI-TARS-desktop), [anthropics/claude-quickstarts](https://github.com/anthropics/claude-quickstarts), [ChromeDevTools/chrome-devtools-mcp](https://github.com/ChromeDevTools/chrome-devtools-mcp)
+- **Rückfrage beim Nutzer, Texterkennung und ältere Programme, dazu Vorgemerktes für später (Excel und Word direkt, gemerkte Abläufe):** [wonderwhy-er/DesktopCommanderMCP](https://github.com/wonderwhy-er/DesktopCommanderMCP), [bytebot-ai/bytebot](https://github.com/bytebot-ai/bytebot), [simular-ai/Agent-S](https://github.com/simular-ai/Agent-S), [microsoft/OmniParser](https://github.com/microsoft/OmniParser), [pywinauto/pywinauto](https://github.com/pywinauto/pywinauto), [microsoft/UFO](https://github.com/microsoft/UFO), [browserbase/stagehand](https://github.com/browserbase/stagehand), [jamesstringer90/appsandbox](https://github.com/jamesstringer90/appsandbox), [bytedance/UI-TARS-desktop](https://github.com/bytedance/UI-TARS-desktop), [anthropics/claude-quickstarts](https://github.com/anthropics/claude-quickstarts), [ChromeDevTools/chrome-devtools-mcp](https://github.com/ChromeDevTools/chrome-devtools-mcp)
 
 ## Lizenz
 

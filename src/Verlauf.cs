@@ -48,7 +48,9 @@ namespace Geisterhand
                 }
                 o["ok"] = ok;
                 o["ms"] = ms;
-                o["erg"] = Kurz(werkzeug, ergebnis, ok);
+                string vermerk = Program.Vermerk;
+                Program.Vermerk = null;
+                o["erg"] = Kurz(werkzeug, ergebnis, ok) + (vermerk != null ? " (" + vermerk + ")" : "");
                 if (!string.IsNullOrEmpty(technik)) o["tech"] = technik;
                 if (teil != null) o["teil"] = teil;
                 o["q"] = Quelle;
@@ -131,7 +133,7 @@ namespace Geisterhand
         }
 
         // Diese Zeilen hängt Geisterhand selbst an eine Antwort an. Sie gehören nicht zu einer Liste davor.
-        static readonly string[] Anhang = { "Danach: ", "Im Fenster geändert", "Leerlauf: ", "[Art: ", "[Kind: ", "Abgebrochen bei Schritt ", "Abgebrochen nach Schritt " };
+        static readonly string[] Anhang = { "Danach: ", "Im Fenster geändert", "Leerlauf: ", "Ungeprüft: ", "[Art: ", "[Kind: ", "Abgebrochen bei Schritt ", "Abgebrochen nach Schritt " };
 
         static bool IstAnhang(string zeile)
         {

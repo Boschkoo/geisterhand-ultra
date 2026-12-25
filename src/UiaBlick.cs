@@ -216,7 +216,9 @@ namespace Geisterhand
 
         // ---------------------------------------------------------------- Abdruck: Hat sich seit dem letzten Lesen irgendetwas bewegt?
 
-        static ulong Abdruck(Elem e, ulong h)
+        const ulong AbdruckAb = 14695981039346656037UL;
+
+        static ulong Abdruck(Elem e, ulong h, bool mitMarke = true)
         {
             unchecked
             {
@@ -225,10 +227,10 @@ namespace Geisterhand
                 h = (h ^ (ulong)e.Name.GetHashCode()) * mal;
                 if (e.Wert != null) h = (h ^ (ulong)e.Wert.GetHashCode()) * mal;
                 if (e.Stand is double) h = (h ^ (ulong)((double)e.Stand).GetHashCode()) * mal;
-                int z = (e.An ? 1 : 0) | (e.Verdeckt ? 2 : 0) | (e.Fokus ? 4 : 0) | (e.Gewaehlt is bool && (bool)e.Gewaehlt ? 8 : 0) |
+                int z = (e.An ? 1 : 0) | (e.Verdeckt ? 2 : 0) | (mitMarke && e.Fokus ? 4 : 0) | (e.Gewaehlt is bool && (bool)e.Gewaehlt ? 8 : 0) |
                         (e.Schalter is ToggleState ? 16 << (int)(ToggleState)e.Schalter : 0) | (e.Klappe is ExpandCollapseState ? 256 << (int)(ExpandCollapseState)e.Klappe : 0);
                 h = (h ^ (ulong)z) * mal;
-                foreach (var k in e.Kinder) h = Abdruck(k, h);
+                foreach (var k in e.Kinder) h = Abdruck(k, h, mitMarke);
                 return (h ^ 0x9E37UL) * mal;
             }
         }
@@ -238,7 +240,7 @@ namespace Geisterhand
         {
             try
             {
-                ulong h = Abdruck(baum, 14695981039346656037UL);
+                ulong h = Abdruck(baum, AbdruckAb);
                 lock (abdruecke)
                 {
                     if (abdruecke.Count > 64) abdruecke.Clear();
@@ -254,6 +256,31 @@ namespace Geisterhand
                 }
             }
             catch { }
+        }
+
+        /// <summary>
+        /// Prüfzeichen für alles, was das Fenster gerade zeigt, ohne die Schreibmarke (sie wandert schon durch das Bedienen).
+        /// Wurde es seit diesem Zeitpunkt (Environment.TickCount64) schon ganz gelesen, gilt das. false = in dieser Zeit nicht zu lesen.
+        /// </summary>
+        public static bool Inhalt(IntPtr fenster, int zeitMs, long seit, out ulong inhalt)
+        {
+            inhalt = 0;
+            Elem baum = null;
+            lock (abdruecke)
+                if (seit > 0 && letztesFenster == fenster && letzterBaum != null && letzterBaumWann - letzterBaumMs >= seit) baum = letzterBaum;
+            try
+            {
+                if (baum == null)
+                {
+                    var uhr = System.Diagnostics.Stopwatch.StartNew();
+                    if (seit > 0) Win.Wach(fenster, (uint)zeitMs, true); else Win.Wach(fenster);      // vor einem Schritt gilt die kurze Frist
+                    IntPtr f;
+                    baum = HoleBaum(fenster, 0, new List<int>(), (int)Math.Max(500, zeitMs - uhr.ElapsedMilliseconds), 0, out f, out _);
+                }
+                inhalt = Abdruck(baum, AbdruckAb, false);
+                return true;
+            }
+            catch { return false; }
         }
 
         /// <summary>

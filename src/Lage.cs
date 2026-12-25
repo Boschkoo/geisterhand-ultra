@@ -10,6 +10,9 @@ using System.Threading;
 
 namespace Geisterhand
 {
+    /// <summary>Was ein Schritt bewirkt hat. Ungeprueft ist ein eigener Zustand: Er ist weder ein Beleg für noch gegen eine Wirkung.</summary>
+    enum Wirkstand { Ungeprueft, Nichts, Bewirkt }
+
     class Lage
     {
         Dictionary<IntPtr, string> fenster;
@@ -18,6 +21,14 @@ namespace Geisterhand
         public bool Wirkung;
         /// <summary>Nach Danach: Der Inhalt des Fensters wurde verglichen. Nur dann besagt „keine Wirkung“ etwas.</summary>
         public bool Verglichen;
+        /// <summary>Nach Danach: Hat der Schritt etwas bewirkt? Daran zählt die Leerlauf-Bremse.</summary>
+        public Wirkstand Stand = Wirkstand.Ungeprueft;
+
+        // Kommt derselbe Schritt noch einmal, wird sein Fenster direkt davor und danach ganz gelesen, gleich wie lange das dauert.
+        const int WiederholungMs = 5000;
+        bool wiederholt, vorabDa;
+        IntPtr vorabFenster;
+        ulong vorabInhalt;
 
         /// <summary>Länger als das wartet Danach nie darauf, dass sich etwas zeigt.</summary>
         const int Hoechstens = 350;
@@ -38,6 +49,24 @@ namespace Geisterhand
         public static Lage Vorher()
         {
             try { return new Lage { fenster = Hole().ToDictionary(f => f.H, f => f.Titel) }; } catch { return null; }
+        }
+
+        /// <summary>
+        /// Vor einem Schritt, der schon einmal lief, ohne dass eine Wirkung bekannt ist: merkt sich, was das Fenster unmittelbar davor zeigt.
+        /// Der gemerkte Stand der KI taugt dafür nicht: Darin fehlte noch, was sich seit dem letzten Vergleich ohne diesen Schritt geändert hat.
+        /// </summary>
+        public void VorWiederholung(IntPtr ziel)
+        {
+            wiederholt = true;
+            if (ziel == IntPtr.Zero) return;
+            try
+            {
+                vorabFenster = Haupt(ziel);
+                Sperre.Pruefe(vorabFenster);
+                vorabDa = Uia.Inhalt(vorabFenster, WiederholungMs, 0, out vorabInhalt);
+                fenster = Hole().ToDictionary(f => f.H, f => f.Titel);      // was während des Lesens aufging, war nicht dieser Schritt
+            }
+            catch { vorabDa = false; }
         }
 
         static IntPtr Haupt(IntPtr ziel)
@@ -64,6 +93,7 @@ namespace Geisterhand
         public string Danach(IntPtr ziel, string werkzeug)
         {
             if (ziel == IntPtr.Zero) return null;
+            long beginn = Environment.TickCount64;
             try
             {
                 uint pid;
@@ -135,12 +165,31 @@ namespace Geisterhand
                 {
                     Uia.Vergiss(haupt);
                     Wirkung = true;
+                    Stand = Wirkstand.Bewirkt;
                     return (teile.Count == 0 ? "Danach: " : "Danach: " + string.Join("; ", teile.Take(5)) + ". ") + "Das Fenster zeigt jetzt etwas Gesperrtes, sein Inhalt wird nicht gelesen.";
                 }
                 // Zeigte der erste Blick nichts, zählt der Stand am Ende der Wartezeit. Hat schon der erste Blick fast so lange gedauert
                 // (ein Fenster, das sich langsam lesen lässt), gilt er: Ein zweiter verdoppelte nur die Wartezeit.
                 if (vergleichen && da && (n == null || (n.Aenderungen == 0 && blickEnde < 250))) n = Uia.Vergleich(haupt, 12, 2000, true);
                 if (n != null && !n.Geprueft) n = null;
+                // Bei einer Wiederholung entscheidet allein der Blick unmittelbar davor und danach. Reicht die Zeit dafür nicht, bleibt es offen.
+                bool nachgesehen = false, gleich = false, dasselbe = wiederholt && vorabDa && vorabFenster == haupt;
+                if (dasselbe && da)
+                {
+                    ulong jetzt;
+                    nachgesehen = Uia.Inhalt(haupt, WiederholungMs, beginn, out jetzt);
+                    gleich = nachgesehen && jetzt == vorabInhalt;
+                    if (nachgesehen && n == null)
+                    {
+                        n = Uia.Vergleich(haupt, 12, 2000, true);      // schon gelesen: Dann erfährt die KI auch, was sich geändert hat
+                        if (!n.Geprueft) n = null;
+                    }
+                }
+                Stand = Wirkung ? Wirkstand.Bewirkt
+                      : nachgesehen ? (gleich ? Wirkstand.Nichts : Wirkstand.Bewirkt)
+                      : n == null ? Wirkstand.Ungeprueft
+                      : n.Aenderungen == 0 ? Wirkstand.Nichts
+                      : wiederholt ? Wirkstand.Ungeprueft : Wirkstand.Bewirkt;      // eine Änderung, die auch älter sein kann, belegt bei einer Wiederholung nichts
                 if (da && werkzeug != "fensteraktion" && werkzeug != "rollen")
                 {
                     // Wurde das Fenster eben gelesen, steht das Feld mit der Schreibmarke schon fest.

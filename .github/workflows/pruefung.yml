@@ -1,0 +1,97 @@
+# Baut den Branch "stufe2" unter Windows und Linux und lässt die Testreihe laufen. Veröffentlicht nichts.
+# Builds the branch "stufe2" on Windows and Linux and runs the test suite. Publishes nothing.
+name: Pruefung
+
+on:
+  push:
+    branches:
+      - stufe2
+  workflow_dispatch:
+    inputs:
+      dreimal:
+        description: Die ganze Reihe dreimal statt einmal mit den Gruppen (vor einer Freigabe)
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pruefung-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  linux:
+    # So baut das Verzeichnis Glama: unter Linux, mit den Windows-Bibliotheken aus NuGet.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.x'
+      - run: |
+          dotnet publish src/Geisterhand.csproj -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -p:DebugType=none -p:EnableWindowsTargeting=true -nologo -o bau/linux
+          echo "::notice title=Linux-Bau::geisterhand.exe $(stat -c %s bau/linux/geisterhand.exe) Byte"
+
+  windows:
+    # Die ganze Reihe, daneben die neuen Gruppen einzeln: So ist schneller zu sehen, woran es liegt.
+    # Bei einem Push läuft sie einmal. Dreimal (dann fallen auch Fehler auf, die nur manchmal kommen) nur auf Wunsch, etwa vor einer Freigabe:
+    # von Hand (Actions, Pruefung, Run workflow; GitHub bietet das erst an, wenn diese Datei auch auf main liegt) oder mit [dreimal] im Text des
+    # letzten Commits. Mit [probe] im Text des letzten Commits warnt der Lauf nur, statt rot zu werden: für Prüfungen, die hier noch nie gelaufen sind.
+    # Was fehlschlug, steht dann als Warnung am Lauf. Jeder rote Lauf schickt dem Besitzer eine Mail, deshalb nicht öfter als nötig.
+    strategy:
+      fail-fast: false
+      matrix:
+        teil: ${{ fromJSON((inputs.dreimal || contains(github.event.head_commit.message, '[dreimal]')) && '["ganze Reihe 1","ganze Reihe 2","ganze Reihe 3","Vollbild"]' || '["ganze Reihe","PruefeRueckfrage","PruefeTexterkennung,PruefeAlteTeile","PruefeTraege,PruefeBeschaeftigt,PruefeObenauf","PruefeDialoge,PruefeEinfuegen,PruefeZiehen","PruefeTeilantwort,PruefeHaenger","PruefeSeite","Vollbild"]') }}
+    name: windows ${{ matrix.teil }}
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.x'
+      - name: Bauen und Schwärzen prüfen
+        shell: powershell
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File .\bauen.ps1 -OhneTests
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+      - name: Testreihe
+        shell: powershell
+        env:
+          VOLLBILD: ${{ matrix.teil == 'Vollbild' }}
+          PROBE: ${{ contains(github.event.head_commit.message, '[probe]') }}
+          TEIL: ${{ startsWith(matrix.teil, 'Pruefe') && matrix.teil || '' }}
+        run: |
+          $exe = (Get-ChildItem bau -Recurse -Filter geisterhand.exe | Select-Object -First 1).FullName
+          $version = Split-Path (Split-Path $exe) -Leaf
+          # Ein eigener Prozess, der sich gleich beendet: Antwortet der Besitzer der Zwischenablage nicht, lehnt Geisterhand das Einfügen ab.
+          # Die ganze Reihe hat Text in der Zwischenablage, die Teile laufen mit leerer: Beides muss danach unverändert sein.
+          if (-not $env:TEIL) { powershell -NoProfile -Command "Set-Clipboard -Value 'Das gehört dem Nutzer.'" }
+          $mehr = @(if ($env:TEIL) { '-nur', $env:TEIL })
+          # „Vollbild“ prüft auf dem echten Bildschirm, ob ein Schritt den Nutzer aus dem Spiel holt. Hier stört das niemanden.
+          if ($env:VOLLBILD -eq 'true') { powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\vollbild.ps1 -exe $exe -ergebnis "$PWD\ergebnis.txt" -stoert -edge }
+          else { powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\reihe.ps1 -exe $exe -version $version -ergebnis "$PWD\ergebnis.txt" @mehr }
+          $code = $LASTEXITCODE
+          if (-not (Test-Path -LiteralPath .\ergebnis.txt)) { [IO.File]::WriteAllText("$PWD\ergebnis.txt", 'FEHLER: Die Prüfung ist nicht gelaufen, es gibt kein Ergebnis.'); $code = 1 }
+          # Das Ergebnis steht als Hinweis am Lauf: So ist es ohne Anmeldung zu lesen.
+          $alle = @(Get-Content -LiteralPath .\ergebnis.txt -Encoding UTF8)
+          $schlecht = @($alle | Where-Object { $_ -notmatch '^ok ' })
+          [Console]::OutputEncoding = New-Object Text.UTF8Encoding($false)
+          for ($i = 0; $i -lt $schlecht.Count -and $i -lt 72; $i += 8) {
+            $teil = ($schlecht[$i..([Math]::Min($i + 7, $schlecht.Count - 1))] -join "`n") -replace '%', '%25' -replace "`r", '' -replace "`n", '%0A'
+            "::notice title=Testreihe $($i / 8 + 1)::$teil"
+          }
+          if ($schlecht -match 'keine Antwort nach') {
+            $letzte = @(Get-Content "$env:LOCALAPPDATA\Geisterhand\protokoll.log" -Encoding UTF8 | Select-Object -Last 14) -join '%0A'
+            "::notice title=Protokoll::$letzte"
+          }
+          # „Vollbild“ ist hier nicht bindend: Ob auf diesem Rechner ein Fenster nach vorn kommen darf, liegt nicht an Geisterhand. Bindend ist sie auf
+          # einem echten PC, ohne sie baut bauen.ps1 -Paket nichts.
+          if ($code -ne 0 -and ($env:VOLLBILD -eq 'true' -or $env:PROBE -eq 'true')) { "::warning title=Nicht bindend::Dieser Teil ist fehlgeschlagen ($code). Näheres in den Hinweisen am Lauf."; $code = 0 }
+          exit $code

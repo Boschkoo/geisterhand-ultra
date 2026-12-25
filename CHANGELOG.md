@@ -2,6 +2,41 @@
 
 [Deutsch weiter unten](#deutsch)
 
+## 0.15.0 (2026-12-25)
+
+Stage 2: sees more, asks first.
+
+### New
+
+- **Asks you before sensitive steps.** Before the AI presses something like "Send", "Delete", "Buy" or "Publish", a small window on your screen shows program, window and step, with "Allow", "Allow everything for 15 min" and "Refuse". It takes no focus, listens only to the real mouse and closes after 50 seconds; without your yes nothing happens. What passes without a question while you allow everything is marked in the history. This covers `druecken`, `klick`, `menue`, and in `tasten` the shortcuts `strg+enter` and `umschalt+entf` and Enter or the space bar on such a button (also after a Tab), also on the hidden screen and in admin mode. On by default; the switch is on the block list page of the Geisterhand window.
+- **Text recognition.** If a window has no readable elements, `lesen` returns the text recognised in its picture, each piece with a point for `klick`. `texterkennung=true` asks for it directly. It uses the recognition built into Windows; nothing leaves your PC.
+- **Pasting.** `tasten` with `einfuegen=true` puts a text in through the clipboard in one piece. Your clipboard is saved first and restored afterwards, unless you copied something yourself in the meantime. If it cannot be saved, nothing is pasted. Programs that watch the clipboard do not get the text in place of the target; if it does not show up in the field, no further key is sent. The text stays out of the clipboard history and the cloud.
+- **Dragging** inside a window: `klick` with `nach_x` and `nach_y` or `nach_nr`. If the program starts a drag and drop, Geisterhand cancels, because Windows would drop at the position of your real mouse pointer.
+
+### Fixed
+
+- **Geisterhand no longer takes you out of a full-screen game.** Whether a program comes to the front when it is opened, scrolled or operated is decided by the program itself, and giving the focus back afterwards is too late for a game. So the rule is now the other way round: while you are in full screen, everything on your own desktop is blocked except looking (`fenster`, `lesen`, `text`, `tabelle`, `bild`, `warten`, `downloads`). All other steps are postponed with a clear message. The rule sits in one place that every step passes; a new tool is blocked until it is explicitly allowed. On the hidden screen, work on web pages continues. Other programs can only be read there meanwhile: they can make Windows open a mail address or a Store app, and that can appear on your desktop. For the same reason links that lead out of the browser and Edge's own buttons are postponed. The setting "Keep still while I am in full screen" is gone, because this always applies.
+- `starten` puts the new window visibly on the screen you chose, above the full-screen view of the hidden screen, without focus. While you are in full screen it opens nothing on your desktop, because some programs, a running Edge among them, take the focus when they open. If the window is covered nevertheless, the answer says so. `fensteraktion` with `zeigen` does the same for a window that is already open.
+- `lesen` and `bild` say when a browser window is completely covered: browsers stop drawing then, and the page can be missing.
+- `rollen` in a web page reports the position after the page has come to rest, and says when the whole page scrolled instead of the element you named.
+- A click on a link no longer opens a new window when you happen to hold Shift in the program next to it; the gap for this was small, but it existed.
+
+### Better with difficult programs
+
+- If a program does not finish answering in time, `lesen` returns a partial answer instead of nothing. A step in a program that does not respond is refused after two seconds; reading and `warten` are patient and wait until it answers again.
+- `warten` with `weg=true` no longer reports "gone" when the program merely did not answer.
+- **The idle brake also works on slow computers.** From the second identical step on, the window is read directly before and after it. If even that is not possible in time, the answer says so and the step counts neither as effective nor as ineffective.
+- If a window is waiting for a dialog, the error names the dialog and its handle.
+- Fields without a name show the text next to them and can be found by it.
+- `schreiben` selects the entry in classic drop-down fields and lists the entries if there is no match.
+- `rollen` with `menge` stops as soon as the end is reached, and after ten seconds at the latest.
+- Old programs without a control pattern: their own default action is used before a click by message.
+
+### Tests
+
+- `tests\reihe.ps1` has 248 checks (133 before), with a second test window for the new features.
+- `tests\vollbild.ps1` is new: a full-screen window records every change of the foreground window without gaps while Geisterhand works behind it.
+
 ## 0.14.0 (2026-12-25)
 
 First version of Geisterhand Ultra. It is based on Geisterhand 0.13.6.
@@ -64,6 +99,41 @@ The classic test window takes about 0.4 seconds per read, hence the high numbers
 ---
 
 ## Deutsch
+
+## 0.15.0 (25.12.2026)
+
+Stufe 2: sieht mehr, fragt nach.
+
+### Neu
+
+- **Rückfrage vor heiklen Schritten.** Bevor die KI etwas wie „Senden“, „Löschen“, „Kaufen“ oder „Veröffentlichen“ drückt, zeigt ein kleines Fenster auf deinem Bildschirm Programm, Fenster und Schritt, mit „Erlauben“, „15 Minuten alles erlauben“ und „Ablehnen“. Es nimmt keinen Fokus, hört nur auf die echte Maus und schließt sich nach 50 Sekunden; ohne dein Ja passiert nichts. Was ohne Frage durchgeht, solange du alles erlaubst, ist im Verlauf vermerkt. Das gilt für `druecken`, `klick`, `menue` und in `tasten` für `strg+enter`, `umschalt+entf` und Enter oder Leertaste auf einem solchen Knopf (auch nach einem Tabulator), auch auf dem versteckten Bildschirm und im Admin-Modus. Von Haus aus an; der Schalter steht im Geisterhand-Fenster auf der Seite „Sperrliste“.
+- **Texterkennung.** Liefert ein Fenster keine lesbaren Elemente, gibt `lesen` den Text zurück, der in seinem Bild zu erkennen ist, je Stück mit einem Punkt für `klick`. Mit `texterkennung=true` geht das auch gezielt. Genutzt wird die Erkennung, die in Windows steckt; nichts verlässt deinen PC.
+- **Einfügen.** `tasten` mit `einfuegen=true` setzt einen Text in einem Stück über die Zwischenablage ein. Deren Inhalt wird vorher gesichert und danach zurückgestellt, außer du hast inzwischen selbst etwas kopiert. Lässt er sich nicht sichern, wird nichts eingefügt. Programme, die die Zwischenablage beobachten, bekommen den Text nicht anstelle des Ziels; steht er danach nicht im Feld, wird keine weitere Taste geschickt. Der Text landet nicht im Verlauf der Zwischenablage und nicht in der Cloud.
+- **Ziehen** innerhalb eines Fensters: `klick` mit `nach_x` und `nach_y` oder `nach_nr`. Beginnt das Programm dabei „Ziehen und Ablegen“, bricht Geisterhand ab, denn Windows würde dort ablegen, wo dein echter Mauszeiger steht.
+
+### Behoben
+
+- **Geisterhand holt dich nicht mehr aus einem Spiel im Vollbild.** Ob ein Programm beim Öffnen, Rollen oder Bedienen nach vorn kommt, entscheidet es selbst, und den Fokus danach zurückzugeben ist für ein Spiel zu spät. Deshalb gilt die Regel jetzt umgekehrt: Solange du im Vollbild bist, ist auf deinem Bildschirm alles gesperrt außer Nachsehen (`fenster`, `lesen`, `text`, `tabelle`, `bild`, `warten`, `downloads`). Alles andere wird mit klarer Meldung aufgeschoben. Die Regel sitzt an einer Stelle, an der jeder Schritt vorbeimuss; ein neues Werkzeug ist gesperrt, bis es ausdrücklich erlaubt wird. Auf dem versteckten Bildschirm geht die Arbeit an Webseiten weiter. Andere Programme lassen sich dort so lange nur lesen: Sie können Windows eine Mailadresse oder eine Store-App öffnen lassen, und das kann bei dir aufgehen. Aus demselben Grund warten Links, die aus dem Browser hinausführen, und die Knöpfe von Edge selbst. Die Einstellung „Stillhalten, solange ich im Vollbild bin“ entfällt, weil das jetzt immer gilt.
+- `starten` legt das neue Fenster sichtbar auf den Bildschirm, den du festgelegt hast, auch über das Vollbild des versteckten Bildschirms, ohne Fokus. Solange du im Vollbild bist, öffnet es bei dir nichts, weil manche Programme, darunter ein schon laufendes Edge, sich beim Öffnen den Fokus nehmen. Bleibt es trotzdem verdeckt, sagt die Antwort das. `fensteraktion` mit `zeigen` macht dasselbe für ein schon offenes Fenster.
+- `lesen` und `bild` sagen dazu, wenn ein Browser-Fenster ganz verdeckt ist: Browser zeichnen dann nicht weiter, und die Seite kann fehlen.
+- `rollen` meldet in Webseiten den Stand erst, wenn die Seite steht, und sagt, wenn statt des genannten Elements die ganze Seite gerollt hat.
+- Ein Klick auf einen Link öffnet kein neues Fenster mehr, wenn du im Programm nebenan gerade Umschalt hältst; die Lücke dafür war klein, aber vorhanden.
+
+### Besser bei schwierigen Programmen
+
+- Wird ein Programm mit der Antwort nicht rechtzeitig fertig, gibt `lesen` eine Teilantwort statt nichts. Ein Schritt in einem Programm, das nicht reagiert, wird nach zwei Sekunden abgelehnt; Lesen und `warten` haben Geduld, bis es wieder antwortet.
+- `warten` mit `weg=true` meldet nicht mehr „Verschwunden“, wenn das Programm nur nicht geantwortet hat.
+- **Die Leerlauf-Bremse greift auch auf langsamen Rechnern.** Ab dem zweiten gleichen Schritt wird das Fenster direkt davor und danach gelesen. Geht auch das nicht rechtzeitig, steht es in der Antwort, und der Schritt zählt weder als wirksam noch als wirkungslos.
+- Wartet ein Fenster auf einen Dialog, nennt der Fehler diesen Dialog mit seinem Handle.
+- Felder ohne Namen zeigen den Text daneben und sind über ihn zu finden.
+- `schreiben` wählt in klassischen Auswahlfeldern den Eintrag und nennt die Auswahl, wenn keiner passt.
+- `rollen` mit `menge` hört auf, sobald das Ende erreicht ist, spätestens nach zehn Sekunden.
+- Alte Programme ohne Bedienmuster: Erst kommt ihre eigene Standardaktion, dann erst ein Klick als Nachricht.
+
+### Prüfungen
+
+- `tests\reihe.ps1` hat 248 Prüfungen (vorher 133), dazu ein zweites Testfenster für die neuen Merkmale.
+- `tests\vollbild.ps1` ist neu: Ein Fenster im Vollbild schreibt jeden Wechsel im Vordergrund lückenlos mit, während Geisterhand dahinter arbeitet.
 
 ## 0.14.0 (25.12.2026)
 

@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="de">
+<meta charset="utf-8">
+<title>GH Vollbild</title>
+<style>
+body { font: 16px sans-serif; margin: 20px 60px; }
+#karte { height: 260px; background: #cde; overflow: hidden; }
+.lang { height: 2600px; background: linear-gradient(#fff, #ddd); }
+</style>
+<p id="stand">Rad: 0</p>
+<p id="unten">Unten: 0</p>
+<p id="oben">Oben: 0</p>
+<p id="reiter">Reiter: A</p>
+<p><button onclick="zaehle('oben','Oben')">Ganz oben</button> <a href="vollbild2.html">Zur zweiten Seite</a></p>
+<p><label>Ort <input id="ort"></label></p>
+<div role="tablist"><button role="tab" aria-selected="true" onclick="waehle(this,'A')">Reiter A</button><button role="tab" aria-selected="false" onclick="waehle(this,'B')">Reiter B</button></div>
+<button id="mehr" aria-expanded="false" onclick="this.setAttribute('aria-expanded', this.getAttribute('aria-expanded') !== 'true')">Mehr zeigen</button>
+<div id="karte" role="group" aria-label="Karte"></div>
+<div class="lang"></div>
+<p><button onclick="zaehle('unten','Unten')">Ganz unten</button></p>
+<script>
+var n = { oben: 0, unten: 0 }, rad = 0;
+function zaehle(id, wort) { document.getElementById(id).textContent = wort + ': ' + (++n[id]); }
+function waehle(b, was) {
+  document.querySelectorAll('[role=tab]').forEach(function (t) { t.setAttribute('aria-selected', t === b); });
+  document.getElementById('reiter').textContent = 'Reiter: ' + was;
+}
+document.getElementById('karte').addEventListener('wheel', function (e) { e.preventDefault(); document.getElementById('stand').textContent = 'Rad: ' + (++rad); }, { passive: false });
+</script>
+</html>

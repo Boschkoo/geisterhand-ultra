@@ -7,10 +7,11 @@
     <UseWindowsForms>true</UseWindowsForms>
     <ImplicitUsings>disable</ImplicitUsings>
     <Nullable>disable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <ApplicationIcon>geisterhand.ico</ApplicationIcon>
     <AssemblyName>geisterhand</AssemblyName>
     <RootNamespace>Geisterhand</RootNamespace>
-    <Version>0.14.0</Version>
+    <Version>0.15.0</Version>
     <Authors>Boschkoo</Authors>
     <Company>Boschkoo</Company>
     <Product>Geisterhand</Product>

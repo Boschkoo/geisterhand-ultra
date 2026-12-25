@@ -1,8 +1,8 @@
 # Trägt jede veröffentlichte Version ins offizielle MCP-Verzeichnis ein (registry.modelcontextprotocol.io).
 # Enters each published version into the official MCP registry (registry.modelcontextprotocol.io).
 #
-# Läuft von selbst, sobald der Ablauf "Release" fertig ist, und wenn sich server.json ändert.
-# Runs by itself once the "Release" workflow has finished, and when server.json changes.
+# Läuft nur von Hand (Actions, MCP-Verzeichnis, Run workflow), damit eine Veröffentlichung nicht von selbst auch in ein Verzeichnis kommt.
+# Runs only by hand (Actions, MCP-Verzeichnis, Run workflow), so a release does not end up in a registry by itself.
 #
 # Angemeldet wird ohne Passwort und ohne gespeicherten Schlüssel: GitHub weist sich gegenüber dem Verzeichnis selbst aus (OIDC).
 # Sign-in needs no password and no stored key: GitHub proves its own identity to the registry (OIDC).
@@ -15,12 +15,6 @@
 name: MCP-Verzeichnis
 
 on:
-  workflow_run:
-    workflows: ['Release']
-    types: [completed]
-  push:
-    branches: [main]
-    paths: ['server.json']
   workflow_dispatch:
 
 permissions:
@@ -29,7 +23,6 @@ permissions:
 
 jobs:
   eintragen:
-    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

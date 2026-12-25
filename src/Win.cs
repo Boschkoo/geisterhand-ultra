@@ -55,6 +55,9 @@ namespace Geisterhand
         }
     }
 
+    /// <summary>Das Programm nimmt gerade keine Nachrichten an. Es wurde nichts an es geschickt.</summary>
+    class HaengtException : Exception { public HaengtException(string was) : base(was) { } }
+
     static class Win
     {
         public delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
@@ -85,7 +88,7 @@ namespace Geisterhand
         [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
         [DllImport("user32.dll")] public static extern bool BringWindowToTop(IntPtr hWnd);
         [DllImport("user32.dll")] public static extern bool AttachThreadInput(uint a, uint b, bool attach);
-        [DllImport("user32.dll", EntryPoint = "SendMessageTimeoutW")] public static extern IntPtr SendeNachricht(IntPtr hWnd, uint msg, IntPtr w, IntPtr l, uint flags, uint timeout, out IntPtr result);
+        [DllImport("user32.dll", EntryPoint = "SendMessageTimeoutW", SetLastError = true)] public static extern IntPtr SendeNachricht(IntPtr hWnd, uint msg, IntPtr w, IntPtr l, uint flags, uint timeout, out IntPtr result);
         [DllImport("user32.dll")] public static extern IntPtr GetAncestor(IntPtr hWnd, uint flags);
 
         /// <summary>true bei Fenstern auf Chromium-Basis (Edge, Chrome, WebView2, Electron).</summary>
@@ -165,6 +168,10 @@ namespace Geisterhand
         {
             IntPtr fg = GetForegroundWindow();
             if (fg == h) return true;
+            // Ist inzwischen ein Vollbild vorn, bekommt kein anderes Fenster den Fokus, auch nicht beim Zurückgeben an das vorige.
+            string grund;
+            IntPtr jetzt;
+            if (!Program.AmSchirm && VollbildJetzt(out grund, out jetzt) != null && jetzt != h) return false;
             uint pid;
             uint fgThread = fg == IntPtr.Zero ? 0 : GetWindowThreadProcessId(fg, out pid);
             uint ich = GetCurrentThreadId();
@@ -194,7 +201,7 @@ namespace Geisterhand
             return sb.ToString();
         }
 
-        static string ProzessName(uint pid)
+        public static string ProzessName(uint pid)
         {
             try { return Process.GetProcessById((int)pid).ProcessName; } catch { return "?"; }
         }
@@ -458,6 +465,7 @@ namespace Geisterhand
             }
             if (p.Aus) throw new Exception("Der Menüpunkt „" + weg + "“ ist gerade deaktiviert.");
             Schutz(fenster, "Einen Menüpunkt zu wählen");      // kann ein Fenster öffnen, das sich nach vorn holt
+            if (Rueckfrage.Heikel(p.Text)) Rueckfrage.Frage(fenster, "menue", weg);
             Program.Unterwegs = true;
             PostMessageW(fenster, 0x0111, (IntPtr)(p.Id & 0xFFFF), IntPtr.Zero);      // WM_COMMAND: so erfährt das Programm von einem gewählten Menüpunkt
             return "Menüpunkt „" + weg + "“ gewählt.";
@@ -480,6 +488,7 @@ namespace Geisterhand
             if (wurzel != IntPtr.Zero) fenster = wurzel;
             Program.Ziel = fenster;
             bool lesen = string.IsNullOrWhiteSpace(waehlen);
+            if (!lesen) Uia.OhneDialog(fenster);
 
             var offen = OffeneMenues(fenster);
             if (offen.Count > 0)
@@ -499,6 +508,8 @@ namespace Geisterhand
                 string w;
                 var p = MenuFinde(punkte, waehlen, out w);
                 if (p.Aus) throw new Exception("Der Menüpunkt „" + w + "“ ist gerade deaktiviert.");
+                if (p.Kinder == null && Rueckfrage.Heikel(p.Text) && Rueckfrage.Frage(fenster, "menue", w) && !OffeneMenues(fenster).Contains(vorn))
+                    throw new Exception("Das Aufklappmenü ist inzwischen zu. Es wurde nichts ausgeführt. Neu öffnen und den Punkt noch einmal wählen.");
                 Program.Unterwegs = true;
                 IntPtr r;
                 SendeNachricht(vorn, 0x01E5, (IntPtr)p.Pos, IntPtr.Zero, 2, 1500, out r);      // MN_SELECTITEM: Eintrag anwählen …
@@ -549,10 +560,103 @@ namespace Geisterhand
         /// </summary>
         public static string Vollbild() { string g; return Vollbild(out g); }
 
+        // Das letzte Vollbild und wann es zuletzt vorn war. Es zählt noch kurz weiter: Zwischen zwei Fenstern meldet Windows für einen Augenblick gar keins,
+        // und wer nur eben umschaltet, ist gleich wieder im Spiel, während ein gerade gestartetes Programm noch nach vorn drängt.
+        const int NachlaufMs = 10000;
+        static readonly object merkSperre = new object();
+        static IntPtr merkFenster;
+        static long merkZeit;
+        static string merkName, merkGrund;
+        static System.Threading.Timer merkUhr;
+
+        /// <summary>Sieht jede Sekunde nach, ob der Nutzer im Vollbild ist, damit der Nachlauf auch zwischen zwei Schritten stimmt.</summary>
+        public static void VollbildMerken()
+        {
+            if (merkUhr == null) merkUhr = new System.Threading.Timer(_ => { try { Vollbild(); } catch { } }, null, 0, 1000);
+        }
+
         public static string Vollbild(out string grund)
         {
+            if (Program.AmSchirm) return Blick.Vollbild(out grund);
+            return VollbildHier(out grund);
+        }
+
+        /// <summary>
+        /// Der Blick vom versteckten Bildschirm auf den des Nutzers. Welches Fenster vorn ist, erfährt ein Thread nur für den Schreibtisch, zu dem er
+        /// gehört. Deshalb gehört dieser eine zum Schreibtisch des Nutzers. Er sieht nur nach und hat kein eigenes Fenster.
+        /// </summary>
+        static class Blick
+        {
+            [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern IntPtr OpenDesktopW(string name, int flags, bool inherit, uint access);
+            [DllImport("user32.dll", SetLastError = true)] static extern bool SetThreadDesktop(IntPtr desktop);
+            static readonly object sperre = new object();
+            static readonly System.Threading.AutoResetEvent los = new System.Threading.AutoResetEvent(false), fertig = new System.Threading.AutoResetEvent(false);
+            static System.Threading.Thread faden;
+            static string name, warum;
+
+            /// <summary>Der laufende Auftrag kommt aus der Testreihe und soll das Vollbild vortäuschen. Schaltet den Schutz nur ein, nie aus.</summary>
+            public static bool Probe;
+
+            public static string Vollbild(out string grund)
+            {
+                if (Probe) { grund = "Testreihe"; return "GH Test"; }
+                lock (sperre)
+                {
+                    if (faden == null)
+                    {
+                        faden = new System.Threading.Thread(Lauf) { IsBackground = true };
+                        faden.SetApartmentState(System.Threading.ApartmentState.MTA);      // STA bekäme ein unsichtbares Fenster, und dann ließe sich der Schreibtisch nicht mehr wechseln
+                        faden.Start();
+                        fertig.WaitOne();
+                    }
+                    los.Set();
+                    fertig.WaitOne();
+                    grund = warum;
+                    return name;
+                }
+            }
+
+            static void Lauf()
+            {
+                const uint LesenUndAufzaehlen = 0x0001 | 0x0040;
+                IntPtr d = OpenDesktopW("Default", 0, false, LesenUndAufzaehlen);
+                bool dort = d != IntPtr.Zero && SetThreadDesktop(d);
+                Program.Log(dort ? "Blick auf den Bildschirm des Nutzers steht" : "Kein Blick auf den Bildschirm des Nutzers (Windows-Fehler " + Marshal.GetLastWin32Error() + "): gilt als Vollbild");
+                fertig.Set();
+                while (true)
+                {
+                    bool gefragt = los.WaitOne(1000);      // auch ungefragt jede Sekunde, damit der Nachlauf stimmt
+                    string g = "der Bildschirm des Nutzers ist von hier nicht zu sehen", n = dort ? null : "unbekannt";
+                    if (dort) try { n = VollbildHier(out g); } catch { }
+                    if (gefragt) { name = n; warum = g; fertig.Set(); }
+                }
+            }
+        }
+
+        /// <summary>Für die Dauer eines Auftrags aus der Testreihe.</summary>
+        public static void VollbildProbe(bool an) { Blick.Probe = an; }
+
+        static string VollbildHier(out string grund)
+        {
+            // Nur für die Testreihe. Der Schalter kann den Schutz einschalten, nie aus.
+            if (Environment.GetEnvironmentVariable("GEISTERHAND_VOLLBILD_TEST") == "1") { grund = "Testreihe"; return "GH Test"; }
+            IntPtr fg;
+            string name = VollbildJetzt(out grund, out fg);
+            lock (merkSperre)
+            {
+                if (name != null) { merkFenster = fg; merkZeit = Environment.TickCount64; merkName = name; merkGrund = grund; return name; }
+                if (merkFenster == IntPtr.Zero) return null;
+                // Vorbei ist es, wenn die Zeit um ist, das Fenster weg oder minimiert ist oder selbst vorn liegt, nur eben nicht mehr im Vollbild.
+                if (Environment.TickCount64 - merkZeit > NachlaufMs || fg == merkFenster || !IsWindowVisible(merkFenster) || IsIconic(merkFenster)) { merkFenster = IntPtr.Zero; return null; }
+                grund = merkGrund + ", eben noch";
+                return merkName;
+            }
+        }
+
+        static string VollbildJetzt(out string grund, out IntPtr fg)
+        {
             grund = null;
-            IntPtr fg = GetForegroundWindow();
+            fg = GetForegroundWindow();
             if (fg == IntPtr.Zero) return null;
             string kl = Klasse(fg);
             if (kl == "Progman" || kl == "WorkerW" || kl == "Shell_TrayWnd" || kl == "XamlExplorerHostIslandWindow" || kl == "MultitaskingViewFrame") return null;     // Desktop, Taskleiste, Fensterübersicht
@@ -609,21 +713,12 @@ namespace Geisterhand
         }
 
         /// <summary>
-        /// Der Vollbild-Schutz ist von Haus aus aus: Geisterhand soll auch arbeiten, während der Nutzer spielt. Drängelt sich ein
-        /// Programm nach vorn, bekommt er den Fokus sofort zurück. Einschalten: Einstellung vollbildschutz=an.
-        /// </summary>
-        public static bool SchutzAn
-        {
-            get { string s; return Einstellung.HoleSicher("vollbildschutz", out s) && s == "an"; }
-        }
-
-        /// <summary>
-        /// Vollbild-Schutz. Wirft, wenn der Nutzer im Vollbild ist und die Aktion ein anderes Fenster betrifft.
-        /// Aufgerufen vor allem, was einem Fenster den Fokus geben kann (Bedienschnittstelle, Programmstart, nach vorn holen).
+        /// Zweites Netz unter der Vollbildregel (Vollbildregel.cs), direkt vor heiklen Handgriffen: Es greift, wenn der Nutzer erst ins Vollbild geht,
+        /// während ein Schritt schon läuft. Die Regel selbst steht nicht hier.
         /// </summary>
         public static void Schutz(IntPtr ziel, string was)
         {
-            if (Program.AmSchirm || !SchutzAn) return;    // der versteckte Bildschirm ist unsichtbar: dort gibt es nichts zu schützen
+            if (Program.AmSchirm) return;    // der versteckte Bildschirm ist unsichtbar: dort gibt es nichts zu schützen
             string voll = Vollbild();
             if (voll == null) return;
             if (ziel != IntPtr.Zero && GetAncestor(ziel, 2) == GetAncestor(GetForegroundWindow(), 2)) return;     // das Vollbild-Fenster selbst ist das Ziel
@@ -631,11 +726,10 @@ namespace Geisterhand
                                 " könnte ihm Fokus oder Tastatur nehmen, deshalb macht Geisterhand das jetzt nicht. Später erneut versuchen, wenn das Vollbild beendet ist.");
         }
 
-        /// <summary>true, solange der Vollbild-Schutz für dieses Zielfenster gilt.</summary>
+        /// <summary>true, solange der Vollbild-Schutz für dieses Zielfenster gilt: Der Nutzer ist im Vollbild, und zwar in einem anderen Fenster.</summary>
         public static bool Geschuetzt(IntPtr ziel)
         {
-            if (Program.AmSchirm || !SchutzAn) return false;
-            if (Vollbild() == null) return false;
+            if (Program.AmSchirm || Vollbild() == null) return false;
             return ziel == IntPtr.Zero || GetAncestor(ziel, 2) != GetAncestor(GetForegroundWindow(), 2);
         }
 
@@ -726,6 +820,14 @@ namespace Geisterhand
 
         public static byte[] Bild(IntPtr hwnd, string bereich, int maxBreite, out string info)
         {
+            string hinweis = Program.AmSchirm ? null : Verdeckung.Ungezeichnet(hwnd);
+            var b = BildVon(hwnd, bereich, maxBreite, out info);
+            if (hinweis != null) info += "\n" + hinweis;
+            return b;
+        }
+
+        static byte[] BildVon(IntPtr hwnd, string bereich, int maxBreite, out string info)
+        {
             if (IsIconic(hwnd)) throw new Exception("Das Fenster ist minimiert, davon gibt es kein Bild. Erst fensteraktion mit aktion=zeigen.");
             RECT r;
             GetWindowRect(hwnd, out r);
@@ -801,6 +903,105 @@ namespace Geisterhand
         }
 
         /// <summary>
+        /// Ziehen mit gedrückter linker Taste, als Fensternachrichten an das Kindfenster unter dem Startpunkt: Regler, Trennleisten, Markieren, Zeichnen.
+        /// Beginnt das Programm dabei „Ziehen und Ablegen“ (Dateien, Einträge in ein anderes Fenster), bricht Geisterhand ab: Das richtet Windows
+        /// nach der echten Maus, und abgelegt würde dort, wo der Zeiger des Nutzers gerade steht.
+        /// </summary>
+        public static string ZiehPost(IntPtr top, POINT von, POINT nach)
+        {
+            IntPtr ziel = top;
+            for (int n = 0; n < 20; n++)
+            {
+                POINT p = von;
+                ScreenToClient(ziel, ref p);
+                IntPtr k = ChildWindowFromPointEx(ziel, p, 1 | 4);
+                if (k == IntPtr.Zero || k == ziel) break;
+                ziel = k;
+            }
+            if (!IstChromium(ziel) && !IstChromium(top)) Schutz(top, "Ziehen in diesem Fenster");
+            if (!Program.AmSchirm)
+            {
+                uint pid, p2, faden = GetWindowThreadProcessId(ziel, out pid);
+                IntPtr fg = GetForegroundWindow();
+                if (fg != IntPtr.Zero && (GetWindowThreadProcessId(fg, out p2) == faden || p2 == pid))
+                    throw new Exception("Ziehen geht nur in Programmen, in denen der Nutzer nicht gerade selbst arbeitet: " + Uia.Kurz(Titel(fg), 60) + ". Es wurde nichts ausgeführt.");
+            }
+            Func<POINT, IntPtr> stelle = s =>
+            {
+                ScreenToClient(ziel, ref s);
+                s = FuerProgramm(ziel, s);
+                return (IntPtr)(((s.Y & 0xFFFF) << 16) | (s.X & 0xFFFF));
+            };
+            double weit = Math.Sqrt(Math.Pow(nach.X - von.X, 2) + Math.Pow(nach.Y - von.Y, 2));
+            int schritte = (int)Math.Max(8, Math.Min(40, weit / 10));
+            bool abgelegt = false;
+            // Nur wenn dieser Faden an der Eingabe des Ziels hängt, hält es die linke Taste wirklich für gedrückt. Sonst sähe es sie beim Ziehen und Ablegen
+            // als losgelassen und legte sofort ab, und zwar dort, wo die echte Maus gerade steht.
+            bool dran = OhneZusatz(ziel, () =>
+            {
+                Program.Unterwegs = true;
+                PostMessageW(ziel, 0x0200, IntPtr.Zero, stelle(von));
+                LinkeTaste(true);                                             // viele Programme fragen beim Bewegen nach, ob die Taste noch unten ist
+                PostMessageW(ziel, 0x0201, (IntPtr)1, stelle(von));
+                Thread.Sleep(30);
+                POINT hier = von;
+                try
+                {
+                    for (int i = 1; i <= schritte && !abgelegt && !Program.SollEnden; i++)
+                    {
+                        hier = new POINT { X = von.X + (nach.X - von.X) * i / schritte, Y = von.Y + (nach.Y - von.Y) * i / schritte };
+                        LinkeTaste(true);
+                        PostMessageW(ziel, 0x0200, (IntPtr)1, stelle(hier));
+                        Thread.Sleep(12);
+                        abgelegt = AblegenAbbrechen(ziel);
+                    }
+                    Antwortet(ziel, 500);
+                    if (!abgelegt) { Thread.Sleep(30); abgelegt = AblegenAbbrechen(ziel); }
+                }
+                finally
+                {
+                    PostMessageW(ziel, 0x0202, IntPtr.Zero, stelle(hier));      // losgelassen wird immer, auch bei einem Abbruch
+                    Antwortet(ziel, 500);
+                    LinkeTaste(false);
+                }
+            }, true);
+            if (!dran) throw new Exception("Dieses Ziehen geht nicht: Windows lässt Geisterhand hier nicht an die Eingabe des Programms, es sähe die Maustaste als losgelassen. Es wurde nichts ausgeführt.");
+            if (abgelegt)
+            {
+                Program.Unterwegs = false;
+                throw new Exception("Dieses Ziehen geht nicht per Fensternachricht: Das Programm wollte etwas zum Ablegen aufnehmen, und das richtet Windows nach der echten Maus. Abgebrochen, es wurde nichts abgelegt.");
+            }
+            Program.StoppPruefen();
+            return "Gezogen an Fensterteil \"" + Klasse(ziel) + "\" über " + (int)weit + " Punkte";
+        }
+
+        /// <summary>Läuft in diesem Programm gerade Ziehen und Ablegen? Dann mit Esc abbrechen, solange die Taste noch als gedrückt gilt.</summary>
+        static bool AblegenAbbrechen(IntPtr ziel)
+        {
+            uint pid;
+            var g = new GUITHREADINFO();
+            g.cbSize = Marshal.SizeOf(typeof(GUITHREADINFO));
+            uint faden = GetWindowThreadProcessId(ziel, out pid);
+            Func<bool> laeuft = () => GetGUIThreadInfo(faden, ref g) && g.hwndCapture != IntPtr.Zero && Klasse(g.hwndCapture) == "CLIPBRDWNDCLASS";
+            if (!laeuft()) return false;
+            for (int i = 0; i < 40 && laeuft(); i++)
+            {
+                LinkeTaste(true);
+                PostMessageW(g.hwndCapture, 0x0100, (IntPtr)0x1B, (IntPtr)0x00010001);
+                Thread.Sleep(25);
+            }
+            return true;
+        }
+
+        static void LinkeTaste(bool unten)
+        {
+            var z = new byte[256];
+            GetKeyboardState(z);
+            z[1] = (byte)(unten ? 0x80 : 0);
+            SetKeyboardState(z);
+        }
+
+        /// <summary>
         /// Mausrad als Fensternachricht an das Kindfenster unter dem Punkt. Bewegt die echte Maus nicht.
         /// rasten: mehr als 0 = hoch (quer: nach rechts), weniger als 0 = runter (quer: nach links). Antwort: der Fensterteil, der sie bekam.
         /// </summary>
@@ -815,7 +1016,6 @@ namespace Geisterhand
                 if (k == IntPtr.Zero || k == ziel) break;
                 ziel = k;
             }
-            if (!IstChromium(ziel) && !IstChromium(top)) Schutz(top, "Rollen in diesem Fenster");
             int schritt = rasten > 0 ? 120 : -120;
             IntPtr w = (IntPtr)(long)(uint)((schritt & 0xFFFF) << 16);
             IntPtr l = (IntPtr)(long)(uint)(((schirm.Y & 0xFFFF) << 16) | (schirm.X & 0xFFFF));      // das Rad meldet den Punkt in Bildschirmpunkten
@@ -862,11 +1062,25 @@ namespace Geisterhand
         /// Reagiert das Programm dieses Fensters nicht mehr (Windows zeigt dann „Keine Rückmeldung“)? Dann lohnt kein Warten auf eine Antwort:
         /// Die KI erfährt es sofort und muss nicht raten, warum nichts kommt.
         /// </summary>
-        public static void Wach(IntPtr h)
+        /// <param name="lesend">true = der Schritt liest nur. Dann darf ein beschäftigtes Programm (Start, große Datei) die ganze Zeit ms brauchen, bis Windows
+        /// es selbst für hängend hält. Ein Schritt, der etwas auslöst, wartet nicht so lange: Er käme sonst an, wenn ihn niemand mehr erwartet.</param>
+        public static void Wach(IntPtr h, uint ms = 2000, bool lesend = false)
         {
-            bool haengt = false;
-            try { haengt = h != IntPtr.Zero && IsHungAppWindow(h); } catch { }
-            if (haengt) throw new Exception("Das Programm reagiert nicht (Windows meldet „Keine Rückmeldung“): " + Uia.Kurz(Titel(h), 60) + ". Es wurde nichts ausgeführt.");
+            if (h == IntPtr.Zero) return;
+            // Windows selbst merkt es erst nach fünf Sekunden. Ein Programm, das gerade nicht zuhört, verrät sich früher: Es lässt eine leere Nachricht liegen.
+            long bis = Environment.TickCount64 + ms;
+            while (!IsHungAppWindow(h))
+            {
+                long rest = Math.Max(1, bis - Environment.TickCount64);
+                if (Antwortet(h, (uint)(lesend ? Math.Min(rest, 500) : rest))) return;
+                int grund = Marshal.GetLastWin32Error();
+                if (!IsWindow(h) || (grund != 1460 && !IsHungAppWindow(h))) return;      // ERROR_TIMEOUT; „Zugriff verweigert“ bei Programmen mit Admin-Rechten zählt nicht
+                if (Environment.TickCount64 >= bis)
+                    throw new HaengtException("Das Programm reagiert nicht (seit " + (ms / 1000.0).ToString("0.#", CultureInfo.InvariantCulture) + " s keine Antwort): " + Uia.Kurz(Titel(h), 60) + ". Es wurde nichts ausgeführt.");
+                Program.StoppPruefen();
+                Thread.Sleep(10);
+            }
+            throw new HaengtException("Das Programm reagiert nicht (Windows meldet „Keine Rückmeldung“): " + Uia.Kurz(Titel(h), 60) + ". Es wurde nichts ausgeführt.");
         }
 
         static readonly Dictionary<string, int> Vk = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
@@ -939,6 +1153,18 @@ namespace Geisterhand
             catch { return IntPtr.Zero; }
         }
 
+        /// <summary>Die Prozesse, denen dieses Fenster und seine Teile gehören. Ein eingebetteter Browser und die Hülle einer Store-App sind eigene.</summary>
+        public static HashSet<uint> Prozesse(IntPtr top, IntPtr teil)
+        {
+            var s = new HashSet<uint>();
+            uint pid;
+            foreach (var h in new[] { top, GetAncestor(top, 2), teil })
+                if (h != IntPtr.Zero && GetWindowThreadProcessId(h, out pid) != 0) s.Add(pid);
+            EnumChildWindows(top, (k, l) => { uint p; if (GetWindowThreadProcessId(k, out p) != 0) s.Add(p); return true; }, IntPtr.Zero);
+            s.Remove(0);
+            return s;
+        }
+
         /// <summary>
         /// Hat das Fenster alles abgearbeitet, was ihm geschickt wurde? Eine leere Nachricht kommt erst zurück, wenn sein Programm wieder Nachrichten annimmt.
         /// false = es ist noch beschäftigt (oder gibt keine Auskunft).
@@ -950,6 +1176,19 @@ namespace Geisterhand
         }
 
         [DllImport("user32.dll")] public static extern bool IsHungAppWindow(IntPtr h);
+
+        /// <summary>
+        /// Hängt dieses Fenster wirklich? Vom versteckten Bildschirm aus lässt Windows keine Nachricht an ein Fenster des Nutzers durch und umgekehrt.
+        /// Das zählt nicht als Hängen, sonst hinge jedes Programm auf dem anderen Bildschirm. Dann entscheidet, was Windows selbst über das Fenster weiß.
+        /// </summary>
+        public static bool Haengt(IntPtr fenster, uint ms)
+        {
+            IntPtr r;
+            if (IsHungAppWindow(fenster)) return true;
+            if (SendeNachricht(fenster, 0x0000, IntPtr.Zero, IntPtr.Zero, 2, ms, out r) != IntPtr.Zero) return false;
+            int warum = Marshal.GetLastWin32Error();
+            return warum == 0 || warum == 1460;      // Zeit abgelaufen
+        }
 
         /// <summary>Läuft in diesem Fenster gerade ein klassisches Menü? Dann das Fenster, dem es gehört.</summary>
         public static IntPtr MenueBesitzer(IntPtr fenster)
@@ -1000,6 +1239,18 @@ namespace Geisterhand
                 if (um && !strg && !alt && (letzte == "einfg" || letzte == "insert" || letzte == "ins")) return true;
                 bool zeichen = letzte.Length == 1 && char.IsLetterOrDigit(letzte[0]);
                 if (zeichen && ((um && !strg && !alt) || (strg && alt))) return true;                        // Großbuchstabe, Sonderzeichen
+            }
+            return false;
+        }
+
+        /// <summary>Kann eine dieser Tasten in einem gewöhnlichen Programm ein Fenster öffnen? Eingabe, Leertaste, F-Tasten und Kürzel mit Strg oder Alt.</summary>
+        public static bool TasteOeffnet(string tasten)
+        {
+            if (Rueckfrage.DruecktKnopf(tasten)) return true;
+            foreach (var t in (tasten ?? "").ToLowerInvariant().Split(new[] { ' ', ',' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                if (t.Length > 1 && t[0] == 'f' && char.IsDigit(t[1])) return true;
+                if (t.IndexOf('+') > 0 && (t.Contains("strg+") || t.Contains("ctrl+") || t.Contains("steuerung+") || t.Contains("alt+") || Rueckfrage.DruecktKnopf(t.Substring(t.LastIndexOf('+') + 1)))) return true;
             }
             return false;
         }
@@ -1058,7 +1309,8 @@ namespace Geisterhand
         /// Führt etwas aus, während das Zielprogramm Umschalt, Strg und Alt für losgelassen hält. Sonst wird aus einem Klick ein Umschalt-Klick
         /// (neues Fenster, Bereich markiert), nur weil der Nutzer im Spiel nebenan gerade rennt. Das Programm, in dem der Nutzer selbst arbeitet, bleibt unberührt.
         /// </summary>
-        static void OhneZusatz(IntPtr h, Action tun)
+        /// <param name="nurDran">true = nur ausführen, wenn das Anhängen an die Eingabe des Programms gelingt. false zurück: Es wurde nichts getan.</param>
+        static bool OhneZusatz(IntPtr h, Action tun, bool nurDran = false)
         {
             uint pid, p2;
             uint ziel = GetWindowThreadProcessId(h, out pid), ich = GetCurrentThreadId();
@@ -1072,11 +1324,19 @@ namespace Geisterhand
                     dran = AttachThreadInput(ich, ziel, true);
                 }
             }
-            if (!dran) { tun(); return; }
+            if (!dran)
+            {
+                if (nurDran && ziel != ich) return false;
+                tun();
+                return true;
+            }
             try
             {
                 Loslassen();
                 tun();
+                // Wer im Spiel nebenan rennt, hält Umschalt, und Windows trägt es zwischendurch neu ein. Aus dem Klick auf einen Link würde dann ein
+                // neues Fenster. Deshalb in den ersten Millisekunden, in denen das Programm den Klick abholt, ohne Pause nachfassen.
+                for (long bis = Environment.TickCount64 + 16; Environment.TickCount64 < bis; Thread.Sleep(0)) Loslassen();
                 for (int i = 0; i < 4; i++)              // das Programm holt den Klick ab, solange die Tasten als losgelassen gelten
                 {
                     Thread.Sleep(12);
@@ -1086,6 +1346,7 @@ namespace Geisterhand
                 }
             }
             finally { AttachThreadInput(ich, ziel, false); }
+            return true;
         }
 
         static void Loslassen()
@@ -1174,14 +1435,13 @@ namespace Geisterhand
             if (string.IsNullOrWhiteSpace(pfad)) throw new Exception("Es fehlt die Angabe pfad.");
             if (EigeneAnsicht(pfad, argumente))
             {
-                // Das eigene Fenster geht so auf, dass es keinen Fokus nimmt. Deshalb darf es auch auf, während der Nutzer spielt.
                 var s = new ProcessStartInfo { FileName = Environment.ProcessPath, Arguments = (argumente ?? "").Trim(), UseShellExecute = false };
                 s.Environment["GEISTERHAND_LEISE"] = "1";
                 using (var p = Process.Start(s)) return "Geisterhand gestartet (PID " + p.Id + "), ohne dem Nutzer den Fokus zu nehmen.";
             }
             Sperre.PruefeStart(pfad, argumente);
-            Schutz(IntPtr.Zero, "Ein Programm oder eine Datei zu öffnen");
             if (!Program.AmSchirm && Monitore.Gewaehlt() != null) EigenesFenster(ref pfad, ref argumente);
+            Schutz(IntPtr.Zero, "Ein Programm, eine Datei oder eine Webseite bei ihm zu öffnen");
             string meldung = null;
             Exception fehler = null;
             var t = new Thread(() =>
@@ -1233,7 +1493,8 @@ namespace Geisterhand
                                     {
                                         verlegt.Add(f.H);
                                         neuSeit = DateTime.UtcNow;
-                                        if (Verlege(f.H, platz)) meldung += " Fenster 0x" + f.H.ToInt64().ToString("X") + " liegt auf dem Bildschirm, den der Nutzer dafür festgelegt hat.";
+                                        Verlege(f.H, platz);
+                                        if (!vorn) Verdeckung.Obenauf(f.H);
                                     }
                             if (!vorn && vorher != IntPtr.Zero && fg != IntPtr.Zero && fg != vorher)
                             {
@@ -1250,6 +1511,14 @@ namespace Geisterhand
                             if (neuSeit == null && Liste().Any(f => !bekannt.Contains(f.H))) neuSeit = DateTime.UtcNow;
                             if (!zurueck && neuSeit != null && (DateTime.UtcNow - neuSeit.Value).TotalMilliseconds > 900) break;
                             Thread.Sleep(30);
+                        }
+                        // Der Nutzer soll es sehen. Auf seinem Bildschirm für Geisterhand liegt oft schon etwas Großes, etwa das Vollbild des versteckten Bildschirms.
+                        foreach (IntPtr h in verlegt)
+                        {
+                            if (!IsWindowVisible(h) || IsIconic(h) || System.Windows.Forms.Screen.FromHandle(h).DeviceName != platz.DeviceName) continue;
+                            bool angehoben = vorn || Verdeckung.Obenauf(h);
+                            string stand = Verdeckung.Stand(h, angehoben);
+                            meldung += " Fenster 0x" + h.ToInt64().ToString("X") + " liegt auf dem Bildschirm, den der Nutzer dafür festgelegt hat" + (stand.Length > 0 ? stand : ".");
                         }
                     }
                 }
@@ -1312,7 +1581,12 @@ namespace Geisterhand
             const uint NOSIZE = 1, NOMOVE = 2, NOZORDER = 4, NOACTIVATE = 0x10;
             switch ((aktion ?? "").ToLowerInvariant())
             {
-                case "zeigen": ShowWindow(h, 4); return "Fenster wird gezeigt, ohne es nach vorn zu holen.";
+                case "zeigen":
+                    if (IsIconic(h)) ShowWindow(h, 4); else if (!IsWindowVisible(h)) ShowWindow(h, 8);      // SW_SHOWNA: Größe und Lage bleiben, auch maximiert
+                    bool angehoben = Verdeckung.Obenauf(h);
+                    Thread.Sleep(30);
+                    string stand = Verdeckung.Stand(h, angehoben);
+                    return "Fenster wird gezeigt, ohne es nach vorn zu holen" + (stand.Length == 0 || stand.StartsWith(", sichtbar", StringComparison.Ordinal) ? "." : stand);
                 case "minimieren": ShowWindow(h, 7); return "Fenster minimiert.";
                 case "schliessen": case "schließen": PostMessageW(h, 0x0010, IntPtr.Zero, IntPtr.Zero); return "Schließen angefordert.";
                 case "vorn":

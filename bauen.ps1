@@ -1,6 +1,6 @@
 ﻿# Baut Geisterhand aus src, prüft die neue exe mit der Testreihe und legt alles in bau\<Version> ab.
 #
-#   .\bauen.ps1               bauen und prüfen (rund vier Minuten)
+#   .\bauen.ps1               bauen und prüfen (rund sechs Minuten)
 #   .\bauen.ps1 -OhneTests    bauen und nur das Schwärzen prüfen (geht ohne Bildschirm, auch auf einem Bau-Server)
 #   .\bauen.ps1 -Paket        zusätzlich die Dateien für eine Veröffentlichung: exe mit .NET darin, .mcpb für Claude Desktop, SHA256.txt, release-text.md
 #
@@ -54,7 +54,7 @@ try {
     'Schwärzen geprüft: in Ordnung'
 
     if (-not $OhneTests) {
-        'prüfe mit tests\reihe.ps1 (gut drei Minuten)'
+        'prüfe mit tests\reihe.ps1 (rund sieben Minuten)'
         $ergebnis = Join-Path $ordner 'reihe.txt'
         if (Test-Path -LiteralPath $ergebnis) { Remove-Item -LiteralPath $ergebnis -Force }
         $code = Starte $shell @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $PSScriptRoot 'tests\reihe.ps1'), '-exe', $exe, '-version', $version, '-ergebnis', $ergebnis) (Join-Path $ordner 'ausgabe.txt')
@@ -63,6 +63,18 @@ try {
         $zeilen | Where-Object { $_ -match '^(FEHLER|ABBRUCH|fertig)' }
         # Beides muss stimmen: Rückgabewert und Schlusszeile. So gilt auch eine abgestürzte Prüfung als Fehler.
         if ($code -ne 0 -or $zeilen.Count -eq 0 -or $zeilen[-1] -notmatch '^fertig: \d+ ok, 0 Fehler$') { throw "Die Prüfung ist fehlgeschlagen. Ergebnis: $ergebnis" }
+    }
+
+    # Ohne diesen Nachweis gibt es keine Veröffentlichung: Kein Schritt holt den Nutzer aus einem Vollbild. Belegt den echten Bildschirm für rund zwei Minuten.
+    if ($Paket -and -not $OhneTests) {
+        'prüfe mit tests\vollbild.ps1 (rund zwei Minuten auf dem ganzen Bildschirm)'
+        $ergebnis = Join-Path $ordner 'vollbild.txt'
+        if (Test-Path -LiteralPath $ergebnis) { Remove-Item -LiteralPath $ergebnis -Force }
+        $code = Starte $shell @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $PSScriptRoot 'tests\vollbild.ps1'), '-exe', $exe, '-ergebnis', $ergebnis, '-stoert') (Join-Path $ordner 'ausgabe-vollbild.txt')
+        $zeilen = @()
+        if (Test-Path -LiteralPath $ergebnis) { $zeilen = @(Get-Content -LiteralPath $ergebnis -Encoding UTF8) }
+        $zeilen | Where-Object { $_ -match '^(FEHLER|ABBRUCH|fertig)' }
+        if ($code -ne 0 -or $zeilen.Count -eq 0 -or $zeilen[-1] -notmatch '^fertig: \d+ ok, 0 Fehler$') { throw "Die Prüfung im Vollbild ist fehlgeschlagen oder nicht gelaufen (Spiel oder OBS offen?). Ergebnis: $ergebnis" }
     }
 
     if ($Paket) {
