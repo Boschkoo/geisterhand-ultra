@@ -19,6 +19,7 @@ Stage 2: sees more, asks first.
 - If a window is waiting for a dialog, the error names the dialog and its handle.
 - Fields without a name show the text next to them and can be found by it.
 - `schreiben` selects the entry in classic drop-down fields and lists the entries if there is no match.
+- `rollen` with `menge` stops as soon as the end is reached, and after ten seconds at the latest.
 - Old programs without a control pattern: their own default action is used before a click by message.
 
 ### Tests
@@ -105,6 +106,7 @@ Stufe 2: sieht mehr, fragt nach.
 - Wartet ein Fenster auf einen Dialog, nennt der Fehler diesen Dialog mit seinem Handle.
 - Felder ohne Namen zeigen den Text daneben und sind über ihn zu finden.
 - `schreiben` wählt in klassischen Auswahlfeldern den Eintrag und nennt die Auswahl, wenn keiner passt.
+- `rollen` mit `menge` hört auf, sobald das Ende erreicht ist, spätestens nach zehn Sekunden.
 - Alte Programme ohne Bedienmuster: Erst kommt ihre eigene Standardaktion, dann erst ein Klick als Nachricht.
 
 ### Prüfungen

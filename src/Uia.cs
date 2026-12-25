@@ -1841,11 +1841,17 @@ namespace Geisterhand
                     {
                         double vorher = quer ? sp.Current.HorizontalScrollPercent : sp.Current.VerticalScrollPercent;
                         var betrag = weiter ? ScrollAmount.LargeIncrement : ScrollAmount.LargeDecrement;
-                        for (int i = 0; i < menge; i++)
+                        var uhr = System.Diagnostics.Stopwatch.StartNew();
+                        int gerollt = 0;
+                        while (gerollt < menge)
                         {
                             if (!Mach(() => { if (quer) sp.ScrollHorizontal(betrag); else sp.ScrollVertical(betrag); }, 3000))
                                 return "Rollen angefordert (" + wort + "), das Programm antwortet noch nicht.";
-                            if (i + 1 < menge) Thread.Sleep(40);
+                            gerollt++;
+                            if (gerollt == menge || uhr.ElapsedMilliseconds > 10000) break;      // ein langsames Programm soll den Schritt nicht minutenlang aufhalten
+                            Thread.Sleep(40);
+                            double hier = quer ? sp.Current.HorizontalScrollPercent : sp.Current.VerticalScrollPercent;
+                            if (weiter ? hier >= 99.99 : hier >= 0 && hier <= 0.01) { gerollt = menge; break; }      // am Ende angekommen
                         }
                         double jetzt = quer ? sp.Current.HorizontalScrollPercent : sp.Current.VerticalScrollPercent;
                         if (Math.Abs(jetzt - vorher) < 0.01)
@@ -1853,7 +1859,7 @@ namespace Geisterhand
                             Program.OhneWirkung = true;
                             return "Nicht gerollt (" + wort + "): Die Ansicht steht schon am " + (weiter ? "Ende" : "Anfang") + ", Stand " + jetzt.ToString("0") + " %.";
                         }
-                        return "Gerollt (" + wort + "), Stand " + jetzt.ToString("0") + " %.";
+                        return "Gerollt (" + wort + "), Stand " + jetzt.ToString("0") + " %." + (gerollt < menge ? " Das Programm ist langsam: erst " + gerollt + " von " + menge + " Seiten. Für den Rest noch einmal rollen." : "");
                     }
                 }
                 el = w.GetParent(el);

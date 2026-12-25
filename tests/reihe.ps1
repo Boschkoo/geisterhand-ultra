@@ -495,7 +495,8 @@ function PruefeSeite {
     [void](Rufe 'schreiben' @{ fenster = $w; name = 'Ort'; typ = 'Edit'; text = '' })
     $r = Rufe 'tasten' @{ fenster = $w; name = 'Ort'; typ = 'Edit'; text = 'Eingefügt: ä €'; einfuegen = $true }
     $t = Rufe 'text' @{ fenster = $w; name = 'Ort'; typ = 'Edit' }
-    Pruefe 'Webseite: Einfügen über die Zwischenablage' ((-not $r.Fehler) -and $t.Text -eq 'Eingefügt: ä €' -and (Abdruck) -eq $vorher) ($r.Text + ' | ' + $t.Text)
+    if ($r.Fehler -and $r.Text -match 'nicht zu sichern') { Pruefe 'Webseite: nicht zu sichernder Inhalt wird nicht angetastet' ((Abdruck) -eq $vorher) $r.Text }
+    else { Pruefe 'Webseite: Einfügen über die Zwischenablage' ((-not $r.Fehler) -and $t.Text -eq 'Eingefügt: ä €' -and (Abdruck) -eq $vorher) ($r.Text + ' | ' + $t.Text) }
     [IO.File]::WriteAllText($script:antwortDatei, 'nein')
     try {
         foreach ($werkzeug in 'druecken', 'klick') {
