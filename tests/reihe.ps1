@@ -755,7 +755,7 @@ function PruefeProtokoll {
             if ([string]::CompareOrdinal([string]$o.t, $seit) -lt 0) { continue }
             $geprueft++
             $davor = $inhalt
-            $erg = [string]$o.erg
+            $erg = ([string]$o.erg) -replace '\nDanach: Schreibmarke in [^\n]*$', ''      # sagt nur, wo die Schreibmarke steht; kommt bei langsam lesbaren Fenstern dazu
             if ($erg -match '\(vorher |(?m)^[~+] \d+ ') { $inhalt++ }
             # Lesende Schritte stehen nur mit ihrer Menge da: Menüs und Fensterlisten in einer Zeile, in Folgen nur der Name des Schritts.
             elseif ($o.ok -and [string]$o.w -eq 'menue' -and -not $o.p.waehlen -and $erg -match "`n") { $inhalt++ }

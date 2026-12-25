@@ -61,8 +61,8 @@ namespace Geisterhand
                         if (da == null) { kinder.Add(new Elem { Ct = ControlType.Pane, Name = Win.Titel(h), Stumm = true }); offen++; continue; }
                         var e = AusCache(da, false);
                         kinder.Add(e);
-                        // In einem Knopf, einem Text oder einem Eingabefeld steckt nichts Weiteres: Die Frage danach kostet nur Zeit.
-                        if (Einfach.Contains(e.Ct) && GetWindow(h, 5) == IntPtr.Zero) continue;
+                        // Steckt nichts Weiteres darin, wird auch nicht danach gefragt: Die Bedienschnittstelle bliebe dabei leicht am hängenden Teil daneben stecken.
+                        if (GetWindow(h, 5) == IntPtr.Zero && (Einfach.Contains(e.Ct) || Leer(h))) continue;
                         schlange.Enqueue(Tuple.Create(da, e, h));
                     }
                 }
@@ -83,6 +83,20 @@ namespace Geisterhand
         }
 
         static readonly HashSet<ControlType> Einfach = new HashSet<ControlType> { ControlType.Text, ControlType.Button, ControlType.CheckBox, ControlType.RadioButton, ControlType.Edit, ControlType.Image, ControlType.ProgressBar };
+
+        /// <summary>Sagt dieses Teilfenster selbst (über die ältere Schnittstelle, die nur das Fenster fragt), dass es keine Unterteile hat?</summary>
+        static bool Leer(IntPtr h)
+        {
+            var n = MitZeitOderNull<object>(() =>
+            {
+                var iid = new Guid("618736e0-3c3d-11cf-810c-00aa00389b71");
+                object o;
+                if (AccessibleObjectFromWindow(h, 0xFFFFFFFC, ref iid, out o) != 0) return null;      // OBJID_CLIENT
+                var a = o as IAccessible;
+                return a == null ? null : (object)a.accChildCount;
+            }, 1000);
+            return n is int && (int)n == 0;
+        }
 
         static T MitZeitOderNull<T>(Func<T> f, int ms) where T : class
         {
