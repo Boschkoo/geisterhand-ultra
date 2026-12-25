@@ -840,9 +840,11 @@ namespace Geisterhand
             double weit = Math.Sqrt(Math.Pow(nach.X - von.X, 2) + Math.Pow(nach.Y - von.Y, 2));
             int schritte = (int)Math.Max(8, Math.Min(40, weit / 10));
             bool abgelegt = false;
-            Program.Unterwegs = true;
-            OhneZusatz(ziel, () =>
+            // Nur wenn dieser Faden an der Eingabe des Ziels hängt, hält es die linke Taste wirklich für gedrückt. Sonst sähe es sie beim Ziehen und Ablegen
+            // als losgelassen und legte sofort ab, und zwar dort, wo die echte Maus gerade steht.
+            bool dran = OhneZusatz(ziel, () =>
             {
+                Program.Unterwegs = true;
                 PostMessageW(ziel, 0x0200, IntPtr.Zero, stelle(von));
                 LinkeTaste(true);                                             // viele Programme fragen beim Bewegen nach, ob die Taste noch unten ist
                 PostMessageW(ziel, 0x0201, (IntPtr)1, stelle(von));
@@ -867,7 +869,8 @@ namespace Geisterhand
                     Antwortet(ziel, 500);
                     LinkeTaste(false);
                 }
-            });
+            }, true);
+            if (!dran) throw new Exception("Dieses Ziehen geht nicht: Windows lässt Geisterhand hier nicht an die Eingabe des Programms, es sähe die Maustaste als losgelassen. Es wurde nichts ausgeführt.");
             if (abgelegt)
             {
                 Program.Unterwegs = false;
@@ -1187,7 +1190,8 @@ namespace Geisterhand
         /// Führt etwas aus, während das Zielprogramm Umschalt, Strg und Alt für losgelassen hält. Sonst wird aus einem Klick ein Umschalt-Klick
         /// (neues Fenster, Bereich markiert), nur weil der Nutzer im Spiel nebenan gerade rennt. Das Programm, in dem der Nutzer selbst arbeitet, bleibt unberührt.
         /// </summary>
-        static void OhneZusatz(IntPtr h, Action tun)
+        /// <param name="nurDran">true = nur ausführen, wenn das Anhängen an die Eingabe des Programms gelingt. false zurück: Es wurde nichts getan.</param>
+        static bool OhneZusatz(IntPtr h, Action tun, bool nurDran = false)
         {
             uint pid, p2;
             uint ziel = GetWindowThreadProcessId(h, out pid), ich = GetCurrentThreadId();
@@ -1201,7 +1205,12 @@ namespace Geisterhand
                     dran = AttachThreadInput(ich, ziel, true);
                 }
             }
-            if (!dran) { tun(); return; }
+            if (!dran)
+            {
+                if (nurDran && ziel != ich) return false;
+                tun();
+                return true;
+            }
             try
             {
                 Loslassen();
@@ -1215,6 +1224,7 @@ namespace Geisterhand
                 }
             }
             finally { AttachThreadInput(ich, ziel, false); }
+            return true;
         }
 
         static void Loslassen()
