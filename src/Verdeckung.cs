@@ -7,7 +7,7 @@ using System.Runtime.InteropServices;
 
 namespace Geisterhand
 {
-    static class Sicht
+    static class Verdeckung
     {
         [DllImport("dwmapi.dll", EntryPoint = "DwmGetWindowAttribute")] static extern int Rahmen(IntPtr h, int was, out RECT r, int groesse);
         [DllImport("user32.dll")] static extern bool GetLayeredWindowAttributes(IntPtr h, out uint farbe, out byte alpha, out uint art);

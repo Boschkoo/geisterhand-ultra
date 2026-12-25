@@ -820,7 +820,7 @@ namespace Geisterhand
             // Ein ganz verdeckter Browser zeichnet nicht: Dann fehlt die Seite, obwohl sie geladen ist. Gesagt wird es nur, wenn sie wirklich fehlt.
             if (unter <= 0 && !mini && SeiteLeer(baum) != false)
             {
-                string zu = Sicht.Ungezeichnet(fenster);
+                string zu = Verdeckung.Ungezeichnet(fenster);
                 if (zu != null) kopf += "\n" + zu;
             }
             // Nur Rahmen, kein Inhalt (Zeichenfläche, selbst gemalte Oberfläche): Dann liest die Texterkennung das Bild des Fensters.

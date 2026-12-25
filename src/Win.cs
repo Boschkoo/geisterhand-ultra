@@ -734,7 +734,7 @@ namespace Geisterhand
 
         public static byte[] Bild(IntPtr hwnd, string bereich, int maxBreite, out string info)
         {
-            string hinweis = Program.AmSchirm ? null : Sicht.Ungezeichnet(hwnd);
+            string hinweis = Program.AmSchirm ? null : Verdeckung.Ungezeichnet(hwnd);
             var b = BildVon(hwnd, bereich, maxBreite, out info);
             if (hinweis != null) info += "\n" + hinweis;
             return b;
@@ -1404,7 +1404,7 @@ namespace Geisterhand
                                         verlegt.Add(f.H);
                                         neuSeit = DateTime.UtcNow;
                                         Verlege(f.H, platz);
-                                        if (!vorn) Sicht.Obenauf(f.H);
+                                        if (!vorn) Verdeckung.Obenauf(f.H);
                                     }
                             if (!vorn && vorher != IntPtr.Zero && fg != IntPtr.Zero && fg != vorher)
                             {
@@ -1427,8 +1427,8 @@ namespace Geisterhand
                         foreach (IntPtr h in verlegt)
                         {
                             if (!IsWindowVisible(h) || IsIconic(h) || System.Windows.Forms.Screen.FromHandle(h).DeviceName != platz.DeviceName) continue;
-                            bool angehoben = vorn || Sicht.Obenauf(h);
-                            string stand = Sicht.Stand(h, angehoben);
+                            bool angehoben = vorn || Verdeckung.Obenauf(h);
+                            string stand = Verdeckung.Stand(h, angehoben);
                             meldung += " Fenster 0x" + h.ToInt64().ToString("X") + " liegt auf dem Bildschirm, den der Nutzer dafür festgelegt hat" + (stand.Length > 0 ? stand : ".");
                         }
                     }
@@ -1494,9 +1494,9 @@ namespace Geisterhand
             {
                 case "zeigen":
                     if (IsIconic(h)) ShowWindow(h, 4); else if (!IsWindowVisible(h)) ShowWindow(h, 8);      // SW_SHOWNA: Größe und Lage bleiben, auch maximiert
-                    bool angehoben = Sicht.Obenauf(h);
+                    bool angehoben = Verdeckung.Obenauf(h);
                     Thread.Sleep(30);
-                    string stand = Sicht.Stand(h, angehoben);
+                    string stand = Verdeckung.Stand(h, angehoben);
                     return "Fenster wird gezeigt, ohne es nach vorn zu holen" + (stand.Length == 0 || stand.StartsWith(", sichtbar", StringComparison.Ordinal) ? "." : stand);
                 case "minimieren": ShowWindow(h, 7); return "Fenster minimiert.";
                 case "schliessen": case "schließen": PostMessageW(h, 0x0010, IntPtr.Zero, IntPtr.Zero); return "Schließen angefordert.";
