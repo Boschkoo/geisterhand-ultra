@@ -116,7 +116,7 @@ namespace Geisterhand
                 if (HoleText(h, 0x000D, (IntPtr)max, sb, 2, 500, out r) == IntPtr.Zero) return null;      // WM_GETTEXT
                 e.Wert = sb.ToString();
             }
-            Win.RECT ort;
+            RECT ort;
             if (Win.GetWindowRect(h, out ort) && ort.Right > ort.Left && ort.Bottom > ort.Top) e.Ort = new System.Windows.Rect(ort.Left, ort.Top, ort.Right - ort.Left, ort.Bottom - ort.Top);
             return e;
         }
