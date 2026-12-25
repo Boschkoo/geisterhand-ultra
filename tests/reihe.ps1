@@ -496,7 +496,7 @@ function PruefeSeite {
     $r = Rufe 'tasten' @{ fenster = $w; name = 'Ort'; typ = 'Edit'; text = 'Eingefügt: ä €'; einfuegen = $true }
     $t = Rufe 'text' @{ fenster = $w; name = 'Ort'; typ = 'Edit' }
     if ($r.Fehler -and $r.Text -match 'nicht zu sichern') { Pruefe 'Webseite: nicht zu sichernder Inhalt wird nicht angetastet' ((Abdruck) -eq $vorher) $r.Text }
-    else { Pruefe 'Webseite: Einfügen über die Zwischenablage' ((-not $r.Fehler) -and $t.Text -eq 'Eingefügt: ä €' -and (Abdruck) -eq $vorher) ($r.Text + ' | ' + $t.Text) }
+    else { Pruefe 'Webseite: Einfügen über die Zwischenablage' ((-not $r.Fehler) -and $t.Text -eq 'Eingefügt: ä €' -and (Abdruck) -eq $vorher) ($r.Text + ' | ' + $t.Text + ' | Arten vorher ' + ($vorher -split '#')[0] + ', danach ' + ((Abdruck) -split '#')[0]) }
     [IO.File]::WriteAllText($script:antwortDatei, 'nein')
     try {
         foreach ($werkzeug in 'druecken', 'klick') {
@@ -924,6 +924,8 @@ function Abdruck {
             $o = [Windows.Forms.Clipboard]::GetDataObject()
             if ($o -eq $null) { return 'leer' }
             $f = @($o.GetFormats($false) | Where-Object { $_ -notmatch '^(ExcludeClipboardContentFromMonitorProcessing|CanIncludeInClipboardHistory|CanUploadToCloudClipboard|DataObject|Ole Private Data|FileContents)$' } | Sort-Object)
+            # Diese Textarten ergänzt Windows selbst; ob sie in der Aufzählung stehen, hängt nur davon ab, wer den Text abgelegt hat.
+            if ($f -contains 'UnicodeText') { $f = @($f | Where-Object { $_ -notmatch '^(Text|OEMText|Locale)$' }) }
             $h = [string][Windows.Forms.Clipboard]::GetText()
             return ($f -join ',') + '#' + $h.Length + '#' + $h.GetHashCode()
         } catch { Start-Sleep -Milliseconds 50 }
@@ -964,7 +966,7 @@ function PruefeTeilantwort {
     Start-Sleep -Milliseconds 1500
     $t = [Diagnostics.Stopwatch]::StartNew()
     $r = Rufe 'lesen' @{ fenster = $script:H2; zeit = 3 } 30
-    Pruefe 'hängt nur ein Teil des Fensters, kommt der Rest als Teilantwort' ((-not $r.Fehler) -and $r.Text -match 'Teilantwort' -and $r.Text -match '\[antwortet nicht\]' -and $r.Text -match 'Button "Harmlos"') ('nach ' + $t.ElapsedMilliseconds + ' ms; ' + $r.Text)
+    Pruefe 'hängt nur ein Teil des Fensters, kommt der Rest als Teilantwort' ((-not $r.Fehler) -and $r.Text -match 'Teilantwort' -and $r.Text -match '\[antwortet nicht\]' -and $r.Text -match '(?m)Button "Harmlos"\s*$' -and $r.Text -match 'Ein Teil fehlt') ('nach ' + $t.ElapsedMilliseconds + ' ms; ' + $r.Text)
 }
 
 # Ganz am Ende: Danach reagiert das Testfenster einige Sekunden lang nicht.

@@ -93,6 +93,22 @@ namespace Geisterhand
             return l;
         }
 
+        /// <summary>Steckt irgendwo in diesem Fenster ein Teil, das gerade nicht antwortet? Gefragt wird je Programmfaden nur einmal.</summary>
+        static bool HatStummeTeile(IntPtr h)
+        {
+            uint p;
+            var gefragt = new HashSet<uint> { Win.GetWindowThreadProcessId(h, out p) };
+            var offen = new Queue<IntPtr>();
+            offen.Enqueue(h);
+            for (int n = 0; offen.Count > 0 && n < 3000; n++)
+                foreach (var k in Teilfensterliste(offen.Dequeue()))
+                {
+                    if (gefragt.Add(Win.GetWindowThreadProcessId(k, out p)) && !Win.Antwortet(k, 1500) && Win.IsWindow(k)) return true;
+                    offen.Enqueue(k);
+                }
+            return false;
+        }
+
         /// <summary>Teilfenster, die in einem anderen Programmfaden leben als das Fenster darum und gerade nicht antworten.</summary>
         static HashSet<IntPtr> StummeTeile(IntPtr h)
         {

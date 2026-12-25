@@ -734,6 +734,13 @@ namespace Geisterhand
             var ganz = LeseAnfrage();
             var ebene = EbeneAnfrage();
             Elem baum;
+            // Hängt ein eingebettetes Teil, käme der ganze Baum nie zustande: gleich einzeln lesen, statt erst die volle Zeit abzuwarten.
+            if (teilweise && unter <= 0 && HatStummeTeile(hwnd))
+            {
+                baum = BaueTeilweise(start, ebene, out offen);
+                if (baum != null && offen > 0) { Beschrifte(baum); return baum; }
+                offen = 0;      // es antwortet wieder: ganz gewöhnlich lesen
+            }
             try { baum = BaueGemessen(start, ganz, ebene, zeitMs); }
             catch (TimeoutException) when (teilweise)
             {
@@ -797,7 +804,7 @@ namespace Geisterhand
             var kopf = "Fenster 0x" + fenster.ToInt64().ToString("X") + " " + f.Prozess + " \"" + Kurz(f.Titel, 90) + "\"" + (mini ? " [minimiert]" : "") + (f.Vorn ? " [vorn]" : "");
             IntPtr dialog = unter > 0 ? IntPtr.Zero : OffenerDialog(fenster);
             if (dialog != IntPtr.Zero) kopf += "\nHinweis: Davor wartet der Dialog " + DialogName(dialog) + ". Bis er beantwortet ist, nimmt dieses Fenster nichts an.";
-            if (offen > 0) kopf += "\nTeilantwort: Das Programm wurde in " + (zeitMs / 1000) + " s nicht fertig. " + (offen == 1 ? "Ein Teil fehlt" : offen + " Teile fehlen") + " (unten mit [antwortet nicht]). Später noch einmal lesen oder mit unter=<Nummer> eingrenzen.";
+            if (offen > 0) kopf += "\nTeilantwort: Das Programm antwortet nicht vollständig. " + (offen == 1 ? "Ein Teil fehlt" : offen + " Teile fehlen") + " (unten mit [antwortet nicht]). Später noch einmal lesen oder mit unter=<Nummer> eingrenzen.";
             // Nur Rahmen, kein Inhalt (Zeichenfläche, selbst gemalte Oberfläche): Dann liest die Texterkennung das Bild des Fensters.
             if (unter <= 0 && g.Filter == null && g.Typ == null && offen == 0 && !mini && !Lesbares(baum))
             {
