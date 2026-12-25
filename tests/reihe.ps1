@@ -1001,7 +1001,7 @@ function Abdruck {
         try {
             $o = [Windows.Forms.Clipboard]::GetDataObject()
             if ($o -eq $null) { return 'leer' }
-            $f = @($o.GetFormats($false) | Where-Object { $_ -notmatch '^(ExcludeClipboardContentFromMonitorProcessing|CanIncludeInClipboardHistory|CanUploadToCloudClipboard|DataObject|Ole Private Data|FileContents)$' } | Sort-Object)
+            $f = @($o.GetFormats($false) | Where-Object { $_ -notmatch '^(ExcludeClipboardContentFromMonitorProcessing|CanIncludeInClipboardHistory|CanUploadToCloudClipboard|Clipboard Viewer Ignore|DataObject|Ole Private Data|FileContents)$' } | Sort-Object)
             # Diese Textarten ergänzt Windows selbst; ob sie in der Aufzählung stehen, hängt nur davon ab, wer den Text abgelegt hat.
             if ($f -contains 'UnicodeText') { $f = @($f | Where-Object { $_ -notmatch '^(Text|OEMText|Locale)$' }) }
             $h = [string][Windows.Forms.Clipboard]::GetText()
@@ -1024,6 +1024,37 @@ function PruefeEinfuegen {
     Pruefe 'Einfügen, wo es kein Feld gibt, wird gemeldet' ($r.Fehler -and $r.Text -match '\[(Art|Kind): zwischenablage' -and (Abdruck) -eq $vorher) $r.Text
     $r = Rufe 'tasten' (Ziel2 'Mehrzeilig' @{ taste = 'enter'; einfuegen = $true })
     Pruefe 'einfuegen braucht text' ($r.Fehler -and $r.Text -match '\[(Art|Kind): falsche_angabe') $r.Text
+
+    # Ohne nr: Nachgesehen wird in dem Feld, das im Fenster die Tastatur hat.
+    [void](Rufe 'schreiben' (Ziel2 'Mehrzeilig' @{ text = '' }))
+    [void](Rufe 'klick' (Ziel2 'Mehrzeilig' $null))
+    $r = Rufe 'tasten' @{ fenster = $script:H2; text = 'ohne Nummer'; einfuegen = $true; taste = 'enter' }
+    PruefeStand2 'Einfügen ohne nr, danach die Taste' $r 'Feld3' 'ohne Nummer|'
+    Pruefe 'Einfügen ohne nr wird im Feld nachgeprüft' ((-not $r.Fehler) -and $r.Text -match '^Eingefügt' -and $r.Text -notmatch 'nicht prüfen') $r.Text
+
+    # Ein fremdes Programm schnappt sich alles, was in die Zwischenablage kommt. Es darf Geisterhand nicht vorgaukeln, das Ziel hätte den Text schon.
+    $merk = Join-Path $env:TEMP ('gh-beobachter-' + $PID + '.txt')
+    $i = New-Object Diagnostics.ProcessStartInfo 'powershell.exe', ('-NoProfile -ExecutionPolicy Bypass -File "' + (Join-Path $PSScriptRoot 'beobachter.ps1') + '" -datei "' + $merk + '"')
+    $i.UseShellExecute = $false
+    $i.CreateNoWindow = $true
+    $b = [Diagnostics.Process]::Start($i)
+    try {
+        $t = [Diagnostics.Stopwatch]::StartNew()
+        while (-not (Test-Path -LiteralPath $merk) -and $t.Elapsed.TotalSeconds -lt 20) { Start-Sleep -Milliseconds 100 }
+        $davor = Abdruck
+        [void](Rufe 'schreiben' (Ziel2 'Mehrzeilig' @{ text = '' }))
+        $r = Rufe 'tasten' (Ziel2 'Mehrzeilig' @{ text = 'GH-Beobachtet eins'; einfuegen = $true })
+        PruefeStand2 'Einfügen, während ein anderes Programm die Zwischenablage beobachtet' $r 'Feld3' 'GH-Beobachtet eins'
+        Start-Sleep -Milliseconds 300
+        $sah = if (Test-Path -LiteralPath $merk) { [IO.File]::ReadAllText($merk) } else { '' }
+        Pruefe 'wer den Text schon vor dem Einfügen haben will, bekommt ihn nie' ($sah -match '^bereit (leer|gesehen)' -and $sah -notmatch 'leer .*gesehen') ('Der Beobachter bekam: ' + $sah)
+        Pruefe 'die Zwischenablage ist auch dann danach wie vorher' ((Abdruck) -eq $davor) 'Der Inhalt ist ein anderer.'
+    }
+    finally {
+        [IO.File]::WriteAllText($merk + '.ende', '')
+        if (-not $b.WaitForExit(3000)) { $b.Kill() }
+        foreach ($d in $merk, ($merk + '.ende')) { try { [IO.File]::Delete($d) } catch { } }
+    }
 }
 
 function PruefeZiehen {

@@ -845,8 +845,8 @@ namespace Geisterhand
             return g.Treffer;
         }
 
-        /// <summary>Das Element mit dem Tastaturfokus in diesem Fenster, kurz beschrieben. null, wenn keins oder nicht schnell genug gefunden.</summary>
-        public static string Marke(IntPtr top, int zeitMs)
+        /// <summary>Das Element mit dem Tastaturfokus in diesem Fenster. null, wenn keins oder nicht schnell genug gefunden.</summary>
+        static AutomationElement FokusElement(IntPtr top, int zeitMs)
         {
             try
             {
@@ -868,11 +868,25 @@ namespace Geisterhand
                             e = e.FindFirst(TreeScope.Descendants, bed) ?? e;      // ein Rahmen, in dem das eigentliche Feld steckt
                     }
                     else e = AutomationElement.FromHandle(top).FindFirst(TreeScope.Descendants, bed);
-                    if (e == null) return null;
+                    return e;
+                }, zeitMs, "Schreibmarke suchen");
+            }
+            catch { return null; }
+        }
+
+        /// <summary>Das Element mit dem Tastaturfokus in diesem Fenster, kurz beschrieben. null, wenn keins oder nicht schnell genug gefunden.</summary>
+        public static string Marke(IntPtr top, int zeitMs)
+        {
+            var e = FokusElement(top, zeitMs);
+            if (e == null) return null;
+            try
+            {
+                return MitZeit(() =>
+                {
                     var c = e.Current;
                     if (c.ControlType == ControlType.Document || c.ControlType == ControlType.Pane || c.ControlType == ControlType.Window) return null;
                     return TypName(c.ControlType) + " \"" + Kurz(c.Name, 60) + "\"" + (c.IsPassword ? " (Passwortfeld)" : "");
-                }, zeitMs, "Schreibmarke suchen");
+                }, zeitMs, "Schreibmarke lesen");
             }
             catch { return null; }
         }
@@ -1517,13 +1531,18 @@ namespace Geisterhand
         static string FuegeEin(AutomationElement e, IntPtr ziel, IntPtr top, string text)
         {
             bool feld = !Win.IstChromium(ziel) && Win.Klasse(ziel).IndexOf("EDIT", StringComparison.OrdinalIgnoreCase) >= 0;
-            string vorher = FeldWert(e);
-            bool gesehen = true;
+            // Nachgesehen wird im Feld selbst. Ohne nr ist das jenes, das in diesem Fenster gerade die Tastatur hat.
+            var pruef = e ?? FokusElement(top, 1000);
+            // Eine Webseite als Ganzes meldet als Wert ihre Adresse: Darin erscheint der Text nie.
+            try { if (pruef != null && pruef.Current.ControlType == ControlType.Document && Win.HatBrowser(top)) pruef = null; } catch { pruef = null; }
+            string vorher = FeldWert(pruef);
+            bool? gesehen = null;
+            var wer = Zwischenablage.Abholer.Niemand;
             using (var z = new Zwischenablage(text))
             {
-                bool da;
                 try
                 {
+                    z.Freigeben(Win.Prozesse(top, ziel));
                     if (feld)
                     {
                         IntPtr r;
@@ -1531,25 +1550,33 @@ namespace Geisterhand
                         Win.SendeNachricht(ziel, 0x0302, IntPtr.Zero, IntPtr.Zero, 2, 4000, out r);      // WM_PASTE
                     }
                     else TastenAn(e, ziel, top, null, "strg+v");
-                    da = z.Abgeholt(3000);
-                    if (da)
+                    wer = z.Abgeholt(3000);
+                    if (wer != Zwischenablage.Abholer.Niemand)
                     {
                         Win.Antwortet(ziel, 2000);
-                        gesehen = WarteAufText(e, text, vorher);      // erst zurückstellen, wenn der Text im Feld steht
+                        gesehen = WarteAufText(pruef, text, vorher, wer == Zwischenablage.Abholer.Ziel ? 500 : 2000);      // erst zurückstellen, wenn der Text im Feld steht
                     }
                 }
                 finally
                 {
                     if (!z.Zurueck()) Program.Notiz = "Achtung: Der frühere Inhalt der Zwischenablage ließ sich nicht zurückstellen. Dem Nutzer sagen, dass er ihn neu kopieren muss.";
                 }
-                if (!da)
+                if (wer == Zwischenablage.Abholer.Niemand)
                 {
                     if (Win.Antwortet(ziel, 1500)) Program.Unterwegs = false;      // hängt es, kann das Einfügen noch kommen: Dann bleibt es bei „ungewiss“
                     throw new Exception("Nicht eingefügt: Das Programm hat den Text nicht aus der Zwischenablage geholt. Steht die Schreibmarke in einem Feld? Sonst ohne einfuegen tippen.");
                 }
             }
+            // Ab hier ist der Inhalt des Nutzers zurück. War das Ziel langsamer, hat es womöglich den eingefügt: Dann darf keine Taste und kein weiterer Schritt
+            // folgen, der ihn abschickt. Deshalb ein Fehler („ungewiss“) statt einer Erfolgsmeldung mit Nachsatz.
+            if (gesehen == false || (gesehen == null && wer == Zwischenablage.Abholer.Fremd))
+            {
+                Program.Unterwegs = true;
+                throw new Exception(gesehen == false ? "Der Text ist im Feld nicht zu sehen, obwohl er abgeholt wurde. Weitere Tasten wurden nicht geschickt."
+                                                     : "Den Text hat ein anderes Programm abgeholt, das die Zwischenablage beobachtet. Ob er auch im Feld steht, ließ sich nicht prüfen. Weitere Tasten wurden nicht geschickt.");
+            }
             return "Eingefügt an Fensterteil \"" + Win.Klasse(ziel) + "\": " + text.Length + " Zeichen über die Zwischenablage." +
-                   (gesehen ? "" : " Achtung: Im Feld ist der Text nicht zu sehen. Mit lesen nachsehen, nicht blind wiederholen.");
+                   (gesehen == true ? "" : " Das Programm hat den Text abgeholt; ob er im Feld steht, ließ sich nicht prüfen.");
         }
 
         /// <summary>Der Inhalt eines Felds, null wenn es keinen meldet.</summary>
@@ -1562,24 +1589,39 @@ namespace Geisterhand
 
         /// <summary>
         /// Wartet, bis der eingefügte Text im Feld steht. Den Text kann auch ein anderes Programm abgeholt haben, das die Zwischenablage beobachtet;
-        /// käme ihr alter Inhalt dann schon zurück, fügte das Ziel den ein. false = nach zwei Sekunden noch nicht zu sehen.
+        /// käme ihr alter Inhalt dann schon zurück, fügte das Ziel den ein. false = nach zwei Sekunden noch nicht zu sehen, null = nicht zu prüfen.
         /// </summary>
-        static bool WarteAufText(AutomationElement e, string text, string vorher)
+        /// <param name="blindMs">So lange bekommt das Programm Zeit, wenn es nichts zu sehen gibt.</param>
+        static bool? WarteAufText(AutomationElement e, string text, string vorher, int blindMs)
         {
             Func<string, string> kern = t => new string((t ?? "").Where(c => !char.IsWhiteSpace(c)).ToArray());
             string soll = kern(text);
-            // Nicht zu prüfen: kein bekanntes Feld, oder der Text stand schon vorher darin.
-            if (vorher == null || soll.Length == 0 || kern(vorher).Contains(soll)) { Thread.Sleep(500); return true; }
             var uhr = System.Diagnostics.Stopwatch.StartNew();
+            if (vorher == null || soll.Length == 0)      // kein bekanntes Feld, oder nur Leerzeichen
+            {
+                while (uhr.ElapsedMilliseconds < blindMs) { Program.StoppPruefen(); Thread.Sleep(40); }
+                return null;
+            }
+            // Stand der Text schon vorher darin, muss er einmal öfter zu sehen sein. Ersetzt er sich selbst, bleibt es offen.
+            string alt = kern(vorher);
+            int schon = Vorkommen(alt, soll);
             string ist = null;
             while (uhr.ElapsedMilliseconds < 2000)
             {
                 Program.StoppPruefen();
                 ist = FeldWert(e);
-                if (ist != null && kern(ist).Contains(soll)) return true;
+                if (ist != null && Vorkommen(kern(ist), soll) > schon) return true;
                 Thread.Sleep(40);
             }
+            if (ist == null || (schon > 0 && ist == vorher)) return null;
             return ist != null && ist != vorher;      // das Feld hat den Text angenommen, zeigt ihn aber anders (gekürzt, umgeformt)
+        }
+
+        static int Vorkommen(string t, string teil)
+        {
+            int n = 0;
+            for (int i = t.IndexOf(teil, StringComparison.Ordinal); i >= 0; i = t.IndexOf(teil, i + teil.Length, StringComparison.Ordinal)) n++;
+            return n;
         }
 
         public static string Tasten(int nr, IntPtr fenster, string text, string taste, int dauer = 0, bool einfuegen = false)

@@ -22,6 +22,7 @@ namespace Geisterhand
         [DllImport("user32.dll", SetLastError = true)] static extern IntPtr GetClipboardData(uint f);
         [DllImport("user32.dll", SetLastError = true)] static extern IntPtr SetClipboardData(uint f, IntPtr h);
         [DllImport("user32.dll")] static extern IntPtr GetClipboardOwner();
+        [DllImport("user32.dll")] static extern IntPtr GetOpenClipboardWindow();
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern uint RegisterClipboardFormatW(string name);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClipboardFormatNameW(uint f, StringBuilder s, int n);
         [DllImport("kernel32.dll", SetLastError = true)] static extern IntPtr GlobalAlloc(uint art, UIntPtr n);
@@ -34,6 +35,9 @@ namespace Geisterhand
 
         class Stueck { public uint F; public byte[] Daten; public IntPtr Meta; }
 
+        /// <summary>Wer den Text geholt hat. Fremd: nicht nachweislich das Zielprogramm. Danach liegt er offen da, und wer ihn noch holt, ist nicht mehr zu sehen.</summary>
+        public enum Abholer { Niemand, Fremd, Ziel }
+
         /// <summary>
         /// Das Fenster, dem der Text gehört, solange er in der Zwischenablage liegt. Er wird erst übergeben, wenn ihn jemand abholt: So ist bekannt,
         /// wann das Programm ihn hat, und zurückgestellt wird nicht zu früh. Sonst fügte es den Inhalt des Nutzers ein.
@@ -41,12 +45,29 @@ namespace Geisterhand
         class Halter : NativeWindow
         {
             public volatile string Text;                // null = erledigt: Es wird nichts mehr übergeben
-            public volatile bool Abgeholt;
+            public volatile Abholer Wer;
+            /// <summary>Erst ab hier wird übergeben. Wer vorher fragt, beobachtet nur die Zwischenablage: Der Auftrag zum Einfügen ist noch gar nicht heraus.</summary>
+            public volatile bool Los;
+            public volatile HashSet<uint> Ziel = new HashSet<uint>();
+            readonly HashSet<uint> beobachter = new HashSet<uint>();
+
+            void Uebergib()
+            {
+                // Wer hat sie gerade offen? Nicht jedes Programm nennt dabei ein Fenster (0 = unbekannt).
+                uint pid = 0;
+                IntPtr wer = GetOpenClipboardWindow();
+                if (wer != IntPtr.Zero) Win.GetWindowThreadProcessId(wer, out pid);
+                bool ziel = pid != 0 && Ziel.Contains(pid);
+                if (!Los) { if (!ziel) beobachter.Add(pid); return; }      // Ohne Übergabe fragt Windows beim nächsten Mal wieder hier nach.
+                if (!ziel && beobachter.Contains(pid)) return;
+                Lege(UnicodeText, Bytes(Text));
+                Wer = ziel ? Abholer.Ziel : Abholer.Fremd;
+            }
 
             protected override void WndProc(ref Message m)
             {
                 if ((m.Msg == 0x0305 || m.Msg == 0x0306) && Text == null) return;
-                if (m.Msg == 0x0305) { if ((uint)m.WParam.ToInt64() == UnicodeText) { Lege(UnicodeText, Bytes(Text)); Abgeholt = true; } return; }      // WM_RENDERFORMAT
+                if (m.Msg == 0x0305) { if ((uint)m.WParam.ToInt64() == UnicodeText) Uebergib(); return; }      // WM_RENDERFORMAT
                 if (m.Msg == 0x0306)                                                                                                                     // WM_RENDERALLFORMATS
                 {
                     if (OpenClipboard(Handle)) { try { if (GetClipboardOwner() == Handle) Lege(UnicodeText, Bytes(Text)); } finally { CloseClipboard(); } }
@@ -73,12 +94,24 @@ namespace Geisterhand
             if (fehler != null) { faden.Join(); throw fehler; }
         }
 
-        /// <summary>Hat das Programm den Text abgeholt? Wartet höchstens so lange.</summary>
-        public bool Abgeholt(int ms)
+        /// <summary>
+        /// Gibt den Text frei, unmittelbar vor dem Auftrag zum Einfügen. Vorher bekommen ihn eine Weile alle nicht, die ihn sofort haben wollen:
+        /// So verraten sich Programme, die die Zwischenablage beobachten und die Schutz-Formate nicht beachten (Fernzugriff, virtuelle Maschinen).
+        /// </summary>
+        public void Freigeben(HashSet<uint> ziel)
+        {
+            halter.Ziel = ziel;
+            Thread.Sleep(150);
+            Program.StoppPruefen();
+            halter.Los = true;
+        }
+
+        /// <summary>Wer hat den Text abgeholt? Wartet höchstens so lange.</summary>
+        public Abholer Abgeholt(int ms)
         {
             long bis = Environment.TickCount64 + ms;
-            while (!halter.Abgeholt && Environment.TickCount64 < bis) { Program.StoppPruefen(); Thread.Sleep(10); }
-            return halter.Abgeholt;
+            while (halter.Wer == Abholer.Niemand && Environment.TickCount64 < bis) { Program.StoppPruefen(); Thread.Sleep(10); }
+            return halter.Wer;
         }
 
         /// <summary>Stellt den Inhalt des Nutzers zurück, außer er hat inzwischen selbst etwas kopiert. false = es ging nicht.</summary>
@@ -179,7 +212,7 @@ namespace Geisterhand
             throw Nicht("ein anderes Programm hält sie gerade fest");
         }
 
-        static readonly string[] Schutz = { "ExcludeClipboardContentFromMonitorProcessing", "CanIncludeInClipboardHistory", "CanUploadToCloudClipboard" };
+        static readonly string[] Schutz = { "ExcludeClipboardContentFromMonitorProcessing", "CanIncludeInClipboardHistory", "CanUploadToCloudClipboard", "Clipboard Viewer Ignore" };
 
         /// <summary>Sagt Windows und Zwischenablage-Programmen, dass dieser Inhalt nicht in den Verlauf und nicht in die Cloud gehört (jeweils 0).</summary>
         static void Schuetze(List<Stueck> schon = null)
@@ -229,7 +262,7 @@ namespace Geisterhand
                 IntPtr h = GetClipboardData(f);
                 if (h == IntPtr.Zero)
                 {
-                    if (Schutz.Contains(n) || n == "Clipboard Viewer Ignore") { l.Add(new Stueck { F = f, Daten = new byte[4] }); continue; }
+                    if (Schutz.Contains(n)) { l.Add(new Stueck { F = f, Daten = new byte[4] }); continue; }
                     if (n == "FileContents" && formate.Contains(Dateien)) continue;      // die Dateien selbst stehen mit ihrem Pfad drin
                     Raeume(l);
                     throw Nicht("ein Teil davon" + (n.Length > 0 ? " (" + n + ")" : "") + " lässt sich nicht auslesen");

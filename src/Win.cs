@@ -1056,6 +1056,18 @@ namespace Geisterhand
             catch { return IntPtr.Zero; }
         }
 
+        /// <summary>Die Prozesse, denen dieses Fenster und seine Teile gehören. Ein eingebetteter Browser und die Hülle einer Store-App sind eigene.</summary>
+        public static HashSet<uint> Prozesse(IntPtr top, IntPtr teil)
+        {
+            var s = new HashSet<uint>();
+            uint pid;
+            foreach (var h in new[] { top, GetAncestor(top, 2), teil })
+                if (h != IntPtr.Zero && GetWindowThreadProcessId(h, out pid) != 0) s.Add(pid);
+            EnumChildWindows(top, (k, l) => { uint p; if (GetWindowThreadProcessId(k, out p) != 0) s.Add(p); return true; }, IntPtr.Zero);
+            s.Remove(0);
+            return s;
+        }
+
         /// <summary>
         /// Hat das Fenster alles abgearbeitet, was ihm geschickt wurde? Eine leere Nachricht kommt erst zurück, wenn sein Programm wieder Nachrichten annimmt.
         /// false = es ist noch beschäftigt (oder gibt keine Auskunft).
