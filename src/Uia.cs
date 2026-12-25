@@ -1954,18 +1954,22 @@ namespace Geisterhand
 
         static double RollStand(ScrollPattern sp, bool quer) { return quer ? sp.Current.HorizontalScrollPercent : sp.Current.VerticalScrollPercent; }
 
-        /// <summary>Der Stand, nachdem die Ansicht zur Ruhe gekommen ist. Hat sie sich nach einer knappen halben Sekunde nicht gerührt, tut sie es nicht mehr.</summary>
+        /// <summary>
+        /// Der Stand, nachdem die Ansicht zur Ruhe gekommen ist. Hat sie sich nach einer guten halben Sekunde nicht gerührt, tut sie es nicht mehr.
+        /// Edge meldet beim Rollen erst einen winzigen Zwischenstand und gut 500 ms später den endgültigen: So lange muss Ruhe sein.
+        /// </summary>
         static double StandRuhig(ScrollPattern sp, bool quer, double vorher)
         {
             var uhr = System.Diagnostics.Stopwatch.StartNew();
             double letzter = RollStand(sp, quer);
-            for (int gleich = 0; uhr.ElapsedMilliseconds < 1500; )
+            long seit = 0;
+            while (uhr.ElapsedMilliseconds < 3000)
             {
                 Thread.Sleep(50);
                 double hier = RollStand(sp, quer);
-                gleich = Math.Abs(hier - letzter) < 0.01 ? gleich + 1 : 0;
+                if (Math.Abs(hier - letzter) >= 0.01) seit = uhr.ElapsedMilliseconds;
                 letzter = hier;
-                if (gleich >= 3 && (Math.Abs(hier - vorher) >= 0.01 || uhr.ElapsedMilliseconds > 450)) break;
+                if (uhr.ElapsedMilliseconds - seit >= 650) break;
             }
             return letzter;
         }
