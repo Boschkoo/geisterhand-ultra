@@ -747,12 +747,14 @@ function PruefeProtokoll {
     $seit = $script:beginn.ToString('yyyy-MM-ddTHH:mm:ss')
     $inhalt = 0
     $geprueft = 0
+    $stellen = ''
     $pfad = Join-Path $ordner 'verlauf.jsonl'
     if (Test-Path -LiteralPath $pfad) {
         foreach ($z in (Get-Content -LiteralPath $pfad -Tail 1500 -Encoding UTF8)) {
             try { $o = ConvertFrom-Json -InputObject $z } catch { continue }
             if ([string]::CompareOrdinal([string]$o.t, $seit) -lt 0) { continue }
             $geprueft++
+            $davor = $inhalt
             $erg = [string]$o.erg
             if ($erg -match '\(vorher |(?m)^[~+] \d+ ') { $inhalt++ }
             # Lesende Schritte stehen nur mit ihrer Menge da: Menüs und Fensterlisten in einer Zeile, in Folgen nur der Name des Schritts.
@@ -760,9 +762,11 @@ function PruefeProtokoll {
             elseif ($o.ok -and [string]$o.w -eq 'schirm' -and [string]$o.p.aktion -eq 'fenster' -and $erg -match "`n") { $inhalt++ }
             elseif ([string]$o.w -eq 'folge' -and $erg -match '(?m)^\d+\. (lesen|text|tabelle|fenster|menue|schirm|bild|downloads): (?!Fehler|Ungewiss|Gesperrt)') { $inhalt++ }
             elseif ([string]$o.w -eq 'folge' -and @($erg -split "`n" | Where-Object { $_ -notmatch '^(\d+\. \w*(: .*)?|Abgebrochen (bei|nach) Schritt .*)$' }).Count -gt 0) { $inhalt++ }
+            # Welche Stelle es ist, steht nur auf dem Bau-Server im Ergebnis: Auf einem echten PC könnten es Einträge einer anderen Sitzung sein.
+            if ($inhalt -gt $davor -and $env:CI -eq 'true') { $stellen += ' || ' + $o.w + ' ok=' + $o.ok + ': ' + $erg }
         }
     }
-    Pruefe 'im Verlauf steht kein Fensterinhalt' ($geprueft -gt 50 -and $inhalt -eq 0) ('geprüfte Einträge: ' + $geprueft + ', mit Inhalt: ' + $inhalt)
+    Pruefe 'im Verlauf steht kein Fensterinhalt' ($geprueft -gt 50 -and $inhalt -eq 0) ('geprüfte Einträge: ' + $geprueft + ', mit Inhalt: ' + $inhalt + $stellen)
 }
 
 # ---------------------------------------------------------------- Ab 0.15: zweites Testfenster

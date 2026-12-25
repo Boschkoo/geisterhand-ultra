@@ -21,7 +21,7 @@ namespace Geisterhand
         /// Zweiter Anlauf, wenn ein Fenster nicht rechtzeitig fertig wurde: Ebene für Ebene, jedes Stück mit eigener kurzer Frist. Ein Teil, der
         /// nicht antwortet, bleibt als Zeile stehen (Stumm), damit die übrigen ihren Platz und ihre Nummern behalten. null = auch so kam nichts.
         /// </summary>
-        static Elem BaueTeilweise(AutomationElement start, CacheRequest ganz, CacheRequest ebene, out int offen)
+        static Elem BaueTeilweise(AutomationElement start, CacheRequest ebene, out int offen)
         {
             offen = 0;
             var uhr = Stopwatch.StartNew();
@@ -55,18 +55,14 @@ namespace Geisterhand
                         AutomationElement da = null;
                         if (!stumm.Contains(h) && uhr.ElapsedMilliseconds < TeilBudgetMs - 50)
                         {
-                            // Der Regelfall: Dieses Teil antwortet, samt allem, was darin steckt. Dann reicht eine einzige Anfrage.
-                            if (!HatStummeTeile(h))
-                            {
-                                var alles = MitZeitOderNull(() => { using (ganz.Activate()) return AutomationElement.FromHandle(h); }, TeilJeMs);
-                                if (alles != null) { kinder.Add(AusCache(alles, true)); continue; }
-                            }
                             var k = MitZeitOderNull(() => AutomationElement.FromHandle(h), TeilJeMs);
                             if (k != null) da = hole(k, einzeln, TeilJeMs);
                         }
                         if (da == null) { kinder.Add(new Elem { Ct = ControlType.Pane, Name = Win.Titel(h), Stumm = true }); offen++; continue; }
                         var e = AusCache(da, false);
                         kinder.Add(e);
+                        // In einem Knopf, einem Text oder einem Eingabefeld steckt nichts Weiteres: Die Frage danach kostet nur Zeit.
+                        if (Einfach.Contains(e.Ct) && GetWindow(h, 5) == IntPtr.Zero) continue;
                         schlange.Enqueue(Tuple.Create(da, e, h));
                     }
                 }
@@ -85,6 +81,8 @@ namespace Geisterhand
             }
             return wurzel.Kinder.Length == 0 ? null : wurzel;
         }
+
+        static readonly HashSet<ControlType> Einfach = new HashSet<ControlType> { ControlType.Text, ControlType.Button, ControlType.CheckBox, ControlType.RadioButton, ControlType.Edit, ControlType.Image, ControlType.ProgressBar };
 
         static T MitZeitOderNull<T>(Func<T> f, int ms) where T : class
         {

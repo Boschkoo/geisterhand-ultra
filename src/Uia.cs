@@ -737,7 +737,7 @@ namespace Geisterhand
             // Hängt ein eingebettetes Teil, käme der ganze Baum nie zustande: gleich einzeln lesen, statt erst die volle Zeit abzuwarten.
             if (teilweise && unter <= 0 && HatStummeTeile(hwnd))
             {
-                baum = BaueTeilweise(start, ganz, ebene, out offen);
+                baum = BaueTeilweise(start, ebene, out offen);
                 if (baum != null && offen > 0) { Beschrifte(baum); return baum; }
                 offen = 0;      // es antwortet wieder: ganz gewöhnlich lesen
             }
@@ -745,7 +745,7 @@ namespace Geisterhand
             catch (TimeoutException) when (teilweise)
             {
                 Program.StoppPruefen();
-                baum = BaueTeilweise(start, ganz, ebene, out offen);
+                baum = BaueTeilweise(start, ebene, out offen);
                 if (baum == null) throw;
                 offen = Math.Max(1, offen);
                 Beschrifte(baum);
