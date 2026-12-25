@@ -168,6 +168,10 @@ namespace Geisterhand
         {
             IntPtr fg = GetForegroundWindow();
             if (fg == h) return true;
+            // Ist inzwischen ein Vollbild vorn, bekommt kein anderes Fenster den Fokus, auch nicht beim Zurückgeben an das vorige.
+            string grund;
+            IntPtr jetzt;
+            if (!Program.AmSchirm && VollbildJetzt(out grund, out jetzt) != null && jetzt != h) return false;
             uint pid;
             uint fgThread = fg == IntPtr.Zero ? 0 : GetWindowThreadProcessId(fg, out pid);
             uint ich = GetCurrentThreadId();
@@ -556,10 +560,42 @@ namespace Geisterhand
         /// </summary>
         public static string Vollbild() { string g; return Vollbild(out g); }
 
+        // Das letzte Vollbild und wann es zuletzt vorn war. Es zählt noch kurz weiter: Zwischen zwei Fenstern meldet Windows für einen Augenblick gar keins,
+        // und wer nur eben umschaltet, ist gleich wieder im Spiel, während ein gerade gestartetes Programm noch nach vorn drängt.
+        const int NachlaufMs = 10000;
+        static readonly object merkSperre = new object();
+        static IntPtr merkFenster;
+        static long merkZeit;
+        static string merkName, merkGrund;
+        static System.Threading.Timer merkUhr;
+
+        /// <summary>Sieht jede Sekunde nach, ob der Nutzer im Vollbild ist, damit der Nachlauf auch zwischen zwei Schritten stimmt.</summary>
+        public static void VollbildMerken()
+        {
+            if (merkUhr == null) merkUhr = new System.Threading.Timer(_ => { try { Vollbild(); } catch { } }, null, 0, 1000);
+        }
+
         public static string Vollbild(out string grund)
         {
+            // Nur für die Testreihe. Der Schalter kann den Schutz einschalten, nie aus.
+            if (Environment.GetEnvironmentVariable("GEISTERHAND_VOLLBILD_TEST") == "1") { grund = "Testreihe"; return "GH Test"; }
+            IntPtr fg;
+            string name = VollbildJetzt(out grund, out fg);
+            lock (merkSperre)
+            {
+                if (name != null) { merkFenster = fg; merkZeit = Environment.TickCount64; merkName = name; merkGrund = grund; return name; }
+                if (merkFenster == IntPtr.Zero) return null;
+                // Vorbei ist es, wenn die Zeit um ist, das Fenster weg oder minimiert ist oder selbst vorn liegt, nur eben nicht mehr im Vollbild.
+                if (Environment.TickCount64 - merkZeit > NachlaufMs || fg == merkFenster || !IsWindowVisible(merkFenster) || IsIconic(merkFenster)) { merkFenster = IntPtr.Zero; return null; }
+                grund = merkGrund + ", eben noch";
+                return merkName;
+            }
+        }
+
+        static string VollbildJetzt(out string grund, out IntPtr fg)
+        {
             grund = null;
-            IntPtr fg = GetForegroundWindow();
+            fg = GetForegroundWindow();
             if (fg == IntPtr.Zero) return null;
             string kl = Klasse(fg);
             if (kl == "Progman" || kl == "WorkerW" || kl == "Shell_TrayWnd" || kl == "XamlExplorerHostIslandWindow" || kl == "MultitaskingViewFrame") return null;     // Desktop, Taskleiste, Fensterübersicht
@@ -616,24 +652,12 @@ namespace Geisterhand
         }
 
         /// <summary>
-        /// Will der Nutzer im Vollbild ganz Ruhe? Dann rollt Geisterhand dort auch nicht und füllt keine Felder gewöhnlicher Programme.
-        /// Von Haus aus aus, Einschalten: Einstellung vollbildschutz=an.
-        /// Was einem Fenster den Fokus geben kann, wird im Vollbild unabhängig davon aufgeschoben (Schutz).
+        /// Zweites Netz unter der Vollbildregel (Vollbildregel.cs), direkt vor heiklen Handgriffen: Es greift, wenn der Nutzer erst ins Vollbild geht,
+        /// während ein Schritt schon läuft. Die Regel selbst steht nicht hier.
         /// </summary>
-        public static bool SchutzAn
+        public static void Schutz(IntPtr ziel, string was)
         {
-            get { string s; return Einstellung.HoleSicher("vollbildschutz", out s) && s == "an"; }
-        }
-
-        /// <summary>
-        /// Vollbild-Schutz. Wirft, wenn der Nutzer im Vollbild ist und die Aktion ein anderes Fenster betrifft.
-        /// Aufgerufen vor allem, was einem Fenster den Fokus geben kann (Bedienschnittstelle, Knöpfe und Menüs, nach vorn holen). Den Fokus hinterher
-        /// zurückzugeben reicht nicht: Ein Spiel im Vollbild ist nach einem Augenblick im Hintergrund schon minimiert.
-        /// </summary>
-        /// <param name="nurRuhe">true = der Schritt nimmt nach allem, was bekannt ist, keinen Fokus. Er unterbleibt nur, wenn der Nutzer ganz Ruhe will.</param>
-        public static void Schutz(IntPtr ziel, string was, bool nurRuhe = false)
-        {
-            if (Program.AmSchirm || (nurRuhe && !SchutzAn)) return;    // der versteckte Bildschirm ist unsichtbar: dort gibt es nichts zu schützen
+            if (Program.AmSchirm) return;    // der versteckte Bildschirm ist unsichtbar: dort gibt es nichts zu schützen
             string voll = Vollbild();
             if (voll == null) return;
             if (ziel != IntPtr.Zero && GetAncestor(ziel, 2) == GetAncestor(GetForegroundWindow(), 2)) return;     // das Vollbild-Fenster selbst ist das Ziel
@@ -931,7 +955,6 @@ namespace Geisterhand
                 if (k == IntPtr.Zero || k == ziel) break;
                 ziel = k;
             }
-            if (!IstChromium(ziel) && !IstChromium(top)) Schutz(top, "Rollen in diesem Fenster", true);
             int schritt = rasten > 0 ? 120 : -120;
             IntPtr w = (IntPtr)(long)(uint)((schritt & 0xFFFF) << 16);
             IntPtr l = (IntPtr)(long)(uint)(((schirm.Y & 0xFFFF) << 16) | (schirm.X & 0xFFFF));      // das Rad meldet den Punkt in Bildschirmpunkten
@@ -1351,16 +1374,12 @@ namespace Geisterhand
             if (string.IsNullOrWhiteSpace(pfad)) throw new Exception("Es fehlt die Angabe pfad.");
             if (EigeneAnsicht(pfad, argumente))
             {
-                // Das eigene Fenster geht so auf, dass es keinen Fokus nimmt. Deshalb darf es auch auf, während der Nutzer spielt.
                 var s = new ProcessStartInfo { FileName = Environment.ProcessPath, Arguments = (argumente ?? "").Trim(), UseShellExecute = false };
                 s.Environment["GEISTERHAND_LEISE"] = "1";
                 using (var p = Process.Start(s)) return "Geisterhand gestartet (PID " + p.Id + "), ohne dem Nutzer den Fokus zu nehmen.";
             }
             Sperre.PruefeStart(pfad, argumente);
             if (!Program.AmSchirm && Monitore.Gewaehlt() != null) EigenesFenster(ref pfad, ref argumente);
-            // Im Vollbild geht bei ihm gar nichts auf. Ob ein Programm sein neues Fenster nach vorn holt, entscheidet es selbst: „Ohne Fokus zeigen“ ist nur
-            // eine Bitte, und ein schon laufender Browser bekommt sie nicht einmal zu sehen. Von außen ist das nicht sicher zu verhindern (FokusSperre
-            // greift nur, wenn Windows sie annimmt), und zurückgeben unten in der Schleife kommt für ein Spiel zu spät.
             Schutz(IntPtr.Zero, "Ein Programm, eine Datei oder eine Webseite bei ihm zu öffnen");
             string meldung = null;
             Exception fehler = null;

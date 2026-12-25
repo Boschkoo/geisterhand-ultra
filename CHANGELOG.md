@@ -15,7 +15,7 @@ Stage 2: sees more, asks first.
 
 ### Fixed
 
-- **Geisterhand no longer takes you out of a full-screen game.** Some programs, Edge among them, bring themselves to the front when they are scrolled or operated through Windows UI Automation. Giving the focus back afterwards was too late for a game. While you are in full screen, Geisterhand now uses the mouse wheel and clicks by window message there. Where no such way is known (buttons and menus of ordinary programs, sliders, opening a program or page with `starten`, bringing a window to the front), the step is postponed with a clear message. This applies on your own desktop and no longer depends on a setting; the setting "Keep still while I am in full screen" now means that open windows there are not scrolled and fields of ordinary programs not filled in either.
+- **Geisterhand no longer takes you out of a full-screen game.** Whether a program comes to the front when it is opened, scrolled or operated is decided by the program itself, and giving the focus back afterwards is too late for a game. So the rule is now the other way round: while you are in full screen, everything on your own desktop is blocked except looking (`fenster`, `lesen`, `text`, `tabelle`, `bild`, `warten`, `downloads`). All other steps are postponed with a clear message, and work continues on the hidden screen. The rule sits in one place that every step passes; a new tool is blocked until it is explicitly allowed. The hidden screen does not start programs then that are known to open on your desktop instead. The setting "Keep still while I am in full screen" is gone, because this always applies.
 - `starten` puts the new window visibly on the screen you chose, above the full-screen view of the hidden screen, without focus. While you are in full screen it opens nothing on your desktop, because some programs, a running Edge among them, take the focus when they open. If the window is covered nevertheless, the answer says so. `fensteraktion` with `zeigen` does the same for a window that is already open.
 - `lesen` and `bild` say when a browser window is completely covered: browsers stop drawing then, and the page can be missing.
 - `rollen` in a web page reports the position after the page has come to rest, and says when the whole page scrolled instead of the element you named.
@@ -34,7 +34,7 @@ Stage 2: sees more, asks first.
 
 ### Tests
 
-- `tests\reihe.ps1` has 217 checks (133 before), with a second test window for the new features.
+- `tests\reihe.ps1` has 242 checks (133 before), with a second test window for the new features.
 - `tests\vollbild.ps1` is new: a full-screen window records every change of the foreground window without gaps while Geisterhand works behind it.
 
 ## 0.14.0 (2026-12-25)
@@ -113,7 +113,7 @@ Stufe 2: sieht mehr, fragt nach.
 
 ### Behoben
 
-- **Geisterhand holt dich nicht mehr aus einem Spiel im Vollbild.** Manche Programme, darunter Edge, kommen von selbst nach vorn, wenn sie über die Windows-Bedienschnittstelle gerollt oder bedient werden. Den Fokus danach zurückzugeben war für ein Spiel zu spät. Solange du im Vollbild bist, nimmt Geisterhand dort jetzt Mausrad und Klick als Fensternachricht. Wo es keinen solchen Weg kennt (Knöpfe und Menüs gewöhnlicher Programme, Regler, ein Programm oder eine Seite mit `starten` öffnen, ein Fenster nach vorn holen), wird der Schritt mit klarer Meldung aufgeschoben. Das gilt auf deinem eigenen Bildschirm und hängt nicht mehr an einer Einstellung; „Stillhalten, solange ich im Vollbild bin“ heißt jetzt, dass dort auch offene Fenster nicht gerollt und Felder gewöhnlicher Programme nicht ausgefüllt werden.
+- **Geisterhand holt dich nicht mehr aus einem Spiel im Vollbild.** Ob ein Programm beim Öffnen, Rollen oder Bedienen nach vorn kommt, entscheidet es selbst, und den Fokus danach zurückzugeben ist für ein Spiel zu spät. Deshalb gilt die Regel jetzt umgekehrt: Solange du im Vollbild bist, ist auf deinem Bildschirm alles gesperrt außer Nachsehen (`fenster`, `lesen`, `text`, `tabelle`, `bild`, `warten`, `downloads`). Alles andere wird mit klarer Meldung aufgeschoben, und auf dem versteckten Bildschirm geht die Arbeit weiter. Die Regel sitzt an einer Stelle, an der jeder Schritt vorbeimuss; ein neues Werkzeug ist gesperrt, bis es ausdrücklich erlaubt wird. Der versteckte Bildschirm startet so lange auch keine Programme, die bekanntermaßen stattdessen bei dir aufgehen. Die Einstellung „Stillhalten, solange ich im Vollbild bin“ entfällt, weil das jetzt immer gilt.
 - `starten` legt das neue Fenster sichtbar auf den Bildschirm, den du festgelegt hast, auch über das Vollbild des versteckten Bildschirms, ohne Fokus. Solange du im Vollbild bist, öffnet es bei dir nichts, weil manche Programme, darunter ein schon laufendes Edge, sich beim Öffnen den Fokus nehmen. Bleibt es trotzdem verdeckt, sagt die Antwort das. `fensteraktion` mit `zeigen` macht dasselbe für ein schon offenes Fenster.
 - `lesen` und `bild` sagen dazu, wenn ein Browser-Fenster ganz verdeckt ist: Browser zeichnen dann nicht weiter, und die Seite kann fehlen.
 - `rollen` meldet in Webseiten den Stand erst, wenn die Seite steht, und sagt, wenn statt des genannten Elements die ganze Seite gerollt hat.
@@ -132,7 +132,7 @@ Stufe 2: sieht mehr, fragt nach.
 
 ### Prüfungen
 
-- `tests\reihe.ps1` hat 217 Prüfungen (vorher 133), dazu ein zweites Testfenster für die neuen Merkmale.
+- `tests\reihe.ps1` hat 242 Prüfungen (vorher 133), dazu ein zweites Testfenster für die neuen Merkmale.
 - `tests\vollbild.ps1` ist neu: Ein Fenster im Vollbild schreibt jeden Wechsel im Vordergrund lückenlos mit, während Geisterhand dahinter arbeitet.
 
 ## 0.14.0 (25.12.2026)

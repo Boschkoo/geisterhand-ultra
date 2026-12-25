@@ -1439,7 +1439,6 @@ namespace Geisterhand
             }
 
             string setzen = "Text in " + wer + " zu setzen" + (Win.IstChromium(teil) ? " (in Browsern geht stattdessen tasten mit einfuegen=true)" : "");
-            Win.Schutz(hwnd, setzen, true);
 
             // Klassische Windows-Eingabefelder (z. B. „Dateiname“ im Dateifenster): Text als Fensternachricht setzen. Braucht keinen Fokus.
             IntPtr feldH = (IntPtr)c.NativeWindowHandle;
@@ -2084,7 +2083,6 @@ namespace Geisterhand
                 Win.Wach(fenster);
                 Program.Ziel = fenster;
             }
-            Win.Schutz(hwnd, "Rollen in diesem Fenster", true);
             // Die Rollfunktion der Bedienschnittstelle holt manche Fenster nach vorn, Edge zum Beispiel. Ist der Nutzer im Vollbild, bleibt es beim Mausrad.
             bool leise = Win.Geschuetzt(hwnd);
             object p;

@@ -78,12 +78,16 @@ function StarteMcp {
     $i.RedirectStandardOutput = $true
     $i.StandardOutputEncoding = New-Object Text.UTF8Encoding($false)
     $i.EnvironmentVariables['GEISTERHAND_RUECKFRAGE_TEST'] = $script:antwortDatei
+    foreach ($k in @($script:umgebung.Keys)) { $i.EnvironmentVariables[$k] = $script:umgebung[$k] }
     $script:mcp = [Diagnostics.Process]::Start($i)
     $script:lese = $null
     $script:zu = $false
     $script:haengt = $false
     $script:antworten = @{}
 }
+
+# Zusätzliche Umgebungsvariablen für den nächsten Anschluss.
+$umgebung = @{}
 
 function BeendeMcp {
     if ($script:mcp -eq $null) { return }
@@ -279,6 +283,7 @@ function PruefeGrundlagen {
     if ($script:version -ne '') { Pruefe ('Version ' + $script:version) ($v -eq $script:version) ('gemeldet wird ' + $v) }
 
     $a = Warte (Auftrag 'tools/list' @{}) 10000
+    $script:werkzeuge = @($a.result.tools)
     $da = @($a.result.tools | ForEach-Object { $_.name })
     $fehlt = @('fenster', 'lesen', 'druecken', 'schreiben', 'text', 'tabelle', 'tasten', 'klick', 'rollen', 'bild', 'starten', 'schirm', 'warten', 'downloads', 'menue', 'fensteraktion', 'folge' | Where-Object { $da -notcontains $_ })
     Pruefe 'Werkzeugliste vollständig' ($fehlt.Count -eq 0) ('es fehlen: ' + ($fehlt -join ', '))
@@ -1179,6 +1184,66 @@ function PruefeHaenger {
     Pruefe 'in einem hängenden Programm wird nichts ausgeführt' ($r.Fehler -and $r.Text -match '\[(Art|Kind): programm_haengt') $r.Text
 }
 
+# Die Regel fürs Vollbild: Beim Nutzer wird nur nachgesehen. Gefragt wird jedes Werkzeug, das Geisterhand anbietet, mit jeder seiner Aktionen.
+# Kommt ein neues dazu, das hier nicht steht, muss es gesperrt sein. Ein eigener Anschluss glaubt dafür, der Nutzer sei im Vollbild.
+# Fenster und Programme in den Aufträgen gibt es nicht, und mit GEISTERHAND_PROBE startet nichts: Auch wenn die Regel versagt, geht beim Nutzer nichts auf.
+function PruefeVollbildregel {
+    $nachsehen = 'fenster', 'lesen', 'text', 'tabelle', 'bild', 'warten', 'downloads'
+    $auf = 'Aufgeschoben \(Vollbild-Schutz\)|^Postponed'
+    $keins = 'GH gibt es nicht 4711'
+    $werte = @{ fenster = $keins; name = 'x'; text = 'x'; taste = 'a'; waehlen = 'x > y'; richtung = 'runter'; pfad = 'C:\GH gibt es nicht\gh.exe'; titel = $keins; sekunden = 1; aktion = 'liste'; x = 1; y = 1 }
+    $alt = $script:mcp, $script:lese, $script:antworten, $script:zu, $script:haengt
+    $script:umgebung = @{ GEISTERHAND_VOLLBILD_TEST = '1'; GEISTERHAND_PROBE = '1' }
+    try {
+        StarteMcp
+        if ((Warte (Auftrag 'initialize' @{ protocolVersion = '2025-06-18'; capabilities = @{}; clientInfo = @{ name = 'testreihe'; version = '1' } }) 20000) -eq $null) { throw 'initialize: keine Antwort.' }
+        Sende @{ jsonrpc = '2.0'; method = 'notifications/initialized' }
+        foreach ($w in $script:werkzeuge) {
+            if ('folge', 'schirm' -contains $w.name) { continue }
+            $gibt = @($w.inputSchema.properties.PSObject.Properties | ForEach-Object { $_.Name })
+            $a = @{}
+            foreach ($k in $werte.Keys) { if ($gibt -contains $k) { $a[$k] = $werte[$k] } }
+            $aktionen = @($null)
+            if ($gibt -contains 'aktion' -and $w.inputSchema.properties.aktion.enum) { $aktionen = @($w.inputSchema.properties.aktion.enum) }
+            $falsch = @()
+            foreach ($aktion in $aktionen) {
+                if ($aktion -ne $null) { $a['aktion'] = $aktion }
+                $r = Rufe $w.name $a
+                $zu = [bool]($r.Fehler -and $r.Text -match $auf)
+                if ($zu -eq ($nachsehen -contains $w.name)) { $falsch += ($aktion + ' -> ' + (Kurz $r.Text)) }
+            }
+            if ($nachsehen -contains $w.name) { Pruefe ('im Vollbild erlaubt: ' + $w.name) ($falsch.Count -eq 0) ($falsch -join ' // ') }
+            else { Pruefe ('im Vollbild gesperrt: ' + $w.name + $(if ($aktionen.Count -gt 1) { ', alle ' + $aktionen.Count + ' Aktionen' })) ($falsch.Count -eq 0) ($falsch -join ' // ') }
+        }
+        $r = Rufe 'starten' @{ pfad = $werte.pfad; vorn = $true }
+        Pruefe 'im Vollbild gesperrt: starten mit vorn' ($r.Fehler -and $r.Text -match $auf) $r.Text
+        $r = Rufe 'folge' @{ schritte = @(@{ werkzeug = 'fenster'; filter = $keins }, @{ werkzeug = 'starten'; pfad = $werte.pfad }) }
+        Pruefe 'im Vollbild gilt die Regel für jeden Schritt einer Folge' ($r.Fehler -and $r.Text -match '(?s)^1\. fenster: .*2\. starten: .*Aufgeschoben') $r.Text
+        $r = Rufe 'schirm' @{ aktion = 'anmelden'; url = 'https://example.com' }
+        Pruefe 'im Vollbild gesperrt: schirm anmelden' ($r.Fehler -and $r.Text -match $auf) $r.Text
+        foreach ($p in 'notepad.exe', 'explorer.exe', 'calc.exe') {
+            $umgeleitet = $p -ne 'notepad.exe' -or (Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\notepad.exe\0')
+            if (-not $umgeleitet) { continue }
+            $r = Rufe 'schirm' @{ aktion = 'start'; pfad = $p }
+            Pruefe ('im Vollbild gesperrt: ' + $p + ' ginge beim Nutzer auf') ($r.Fehler -and $r.Text -match $auf) $r.Text
+        }
+        # Der versteckte Bildschirm bleibt ganz benutzbar. (aufraeumen wird nicht gerufen: Es schlösse die Testfenster.)
+        $r = Rufe 'schirm' @{ aktion = 'start'; pfad = 'cmd.exe' }
+        Pruefe 'im Vollbild erlaubt: ein Programm auf dem versteckten Bildschirm' ($r.Text -match 'Probelauf: würde starten \(versteckt\)') $r.Text
+        $r = Rufe 'schirm' @{ aktion = 'edge'; url = '-x' }
+        Pruefe 'im Vollbild erlaubt: Edge auf dem versteckten Bildschirm' ($r.Fehler -and $r.Text -notmatch $auf) $r.Text
+        $r = Rufe 'druecken' (Ziel 'Zaehlen' 'Button' $null)
+        Pruefe 'im Vollbild erlaubt: ein Knopf auf dem versteckten Bildschirm' (-not $r.Fehler) $r.Text
+        $r = Rufe 'fenster' @{ filter = $keins }
+        Pruefe 'fenster nennt die Regel' ($r.Text -match 'nur nachgesehen') $r.Text
+    }
+    finally {
+        BeendeMcp
+        $script:umgebung = @{}
+        $script:mcp, $script:lese, $script:antworten, $script:zu, $script:haengt = $alt
+    }
+}
+
 # ---------------------------------------------------------------- Ablauf
 
 try {
@@ -1189,7 +1254,7 @@ try {
     $v = PruefeGrundlagen
     StarteTestfenster $v
     # Jede Gruppe für sich: Stolpert eine, laufen die anderen trotzdem. Hängt Geisterhand, ist Schluss.
-    foreach ($gruppe in 'PruefeFestigkeit', 'PruefeElemente', 'PruefePasswort', 'PruefeMenues', 'PruefeTabelle', 'PruefeAenderungen', 'PruefeErwartung', 'PruefeLeerlauf',
+    foreach ($gruppe in 'PruefeVollbildregel', 'PruefeFestigkeit', 'PruefeElemente', 'PruefePasswort', 'PruefeMenues', 'PruefeTabelle', 'PruefeAenderungen', 'PruefeErwartung', 'PruefeLeerlauf',
                         'PruefeRollenTasten', 'PruefeSchutz', 'PruefeDanach', 'PruefeNummern', 'PruefeSeite', 'PruefeTabellenseite', 'PruefeProtokoll',
                         'StarteZweites', 'PruefeRueckfrage', 'PruefeTexterkennung', 'PruefeAlteTeile', 'PruefeObenauf', 'PruefeTraege', 'PruefeBeschaeftigt', 'PruefeDialoge', 'PruefeEinfuegen', 'PruefeZiehen', 'PruefeTeilantwort') {
         if ($nur -ne '' -and $gruppe -ne 'StarteZweites' -and ($nur -split ',') -notcontains $gruppe) { continue }

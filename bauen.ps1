@@ -65,6 +65,18 @@ try {
         if ($code -ne 0 -or $zeilen.Count -eq 0 -or $zeilen[-1] -notmatch '^fertig: \d+ ok, 0 Fehler$') { throw "Die Prüfung ist fehlgeschlagen. Ergebnis: $ergebnis" }
     }
 
+    # Ohne diesen Nachweis gibt es keine Veröffentlichung: Kein Schritt holt den Nutzer aus einem Vollbild. Belegt den echten Bildschirm für rund zwei Minuten.
+    if ($Paket -and -not $OhneTests) {
+        'prüfe mit tests\vollbild.ps1 (rund zwei Minuten auf dem ganzen Bildschirm)'
+        $ergebnis = Join-Path $ordner 'vollbild.txt'
+        if (Test-Path -LiteralPath $ergebnis) { Remove-Item -LiteralPath $ergebnis -Force }
+        $code = Starte $shell @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $PSScriptRoot 'tests\vollbild.ps1'), '-exe', $exe, '-ergebnis', $ergebnis, '-stoert') (Join-Path $ordner 'ausgabe-vollbild.txt')
+        $zeilen = @()
+        if (Test-Path -LiteralPath $ergebnis) { $zeilen = @(Get-Content -LiteralPath $ergebnis -Encoding UTF8) }
+        $zeilen | Where-Object { $_ -match '^(FEHLER|ABBRUCH|fertig)' }
+        if ($code -ne 0 -or $zeilen.Count -eq 0 -or $zeilen[-1] -notmatch '^fertig: \d+ ok, 0 Fehler$') { throw "Die Prüfung im Vollbild ist fehlgeschlagen oder nicht gelaufen (Spiel oder OBS offen?). Ergebnis: $ergebnis" }
+    }
+
     if ($Paket) {
         'baue die Dateien für die Veröffentlichung'
         $ablage = Join-Path $ordner 'paket'

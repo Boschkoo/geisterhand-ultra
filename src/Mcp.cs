@@ -150,6 +150,7 @@ namespace Geisterhand
 
         public static void Lauf()
         {
+            Win.VollbildMerken();
             var ein = new StreamReader(Console.OpenStandardInput(), new UTF8Encoding(false));
             aus = new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false)) { AutoFlush = true, NewLine = "\n" };
             Program.Log("MCP-Verbindung gestartet");

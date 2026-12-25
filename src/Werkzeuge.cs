@@ -184,7 +184,7 @@ namespace Geisterhand
                     string f = S(p, "filter");
                     var z = Sperre.Verdecke(Win.Liste()).Where(x => f == null || Enthaelt(x.Titel, f) || Enthaelt(x.Prozess, f)).Select(x => x.Zeile()).ToList();
                     string grund, voll = Win.Vollbild(out grund);
-                    string kopf = voll == null ? "" : !Win.SchutzAn ? "Der Nutzer ist im Vollbild in " + voll + " (" + grund + "). Am besten auf dem versteckten Bildschirm arbeiten. Bei ihm gehen Lesen, Tippen, Rollen und Schritte in schon offenen Browser-Fenstern; starten und alles andere, was ein Fenster nach vorn holen kann, wird aufgeschoben.\n" : "Vollbild-Schutz aktiv: Der Nutzer ist in " + voll + " (" + grund + "). Lesen geht, Öffnen und alles, was ein Fenster nach vorn holen kann, wird aufgeschoben.\n";
+                    string kopf = voll == null ? "" : "Der Nutzer ist im Vollbild in " + voll + " (" + grund + "). Bei ihm wird so lange nur nachgesehen (fenster, lesen, text, tabelle, bild, warten, downloads), alles andere wird aufgeschoben. Auf dem versteckten Bildschirm geht alles: schirm aktion=edge oder aktion=start.\n";
                     return T(kopf + (z.Count == 0 ? "Keine Fenster gefunden." : string.Join("\n", z)));
                 }
             },
@@ -363,7 +363,6 @@ namespace Geisterhand
                        "Ziel: nr, oder fenster + name (+ typ), oder nur fenster (Mitte des Fensters), oder fenster + x + y für einen bestimmten Punkt. " +
                        "Bietet das Programm keine eigene Rollfunktion (Zeichenflächen, Karten, manche Listen), dreht Geisterhand dort das Mausrad als Fensternachricht; der Mauszeiger bewegt sich nicht. " +
                        "Antwort: \"Ins Bild gerollt.\", der neue Stand, z. B. \"Gerollt (runter), Stand 40 %.\", \"Nicht gerollt\", wenn die Ansicht schon am Ende steht, oder \"Mausrad gedreht\" (dann zeigt erst lesen oder bild, ob die Ansicht gefolgt ist). " +
-                       "Ist der Nutzer im Vollbild, rollt bei ihm nur das Mausrad, weil die Rollfunktion manche Fenster nach vorn holt. " +
                        "Liegt das Element in keiner rollbaren Liste und hat keine sichtbare Fläche, kommt ein Fehler.",
                 Params = MitZiel(
                     new Param("fenster", "string", "Fenster (Handle 0x..., Programmname oder Teil des Titels). Mit name wird das Element darin gesucht; allein oder mit x und y wird im Fenster selbst gerollt (dann richtung angeben)."),
@@ -409,7 +408,7 @@ namespace Geisterhand
                        "Vorher mit fenster nachsehen, ob das Programm schon läuft: Jeder Aufruf startet neu. Antwort: " +
                        "\"Gestartet\", meist mit Prozessnummer und oft bevor das Fenster fertig ist: mit warten titel=... darauf warten. Hat der Nutzer dafür einen Bildschirm festgelegt, steht auch da, ob er das Fenster dort sieht. " +
                        "Programme für die Befehlszeile öffnen sich minimiert. " +
-                       "Ist der Nutzer im Vollbild (Spiel, Film), startet nichts, und es kommt \"Aufgeschoben\": Das neue Fenster könnte ihn herausholen. " +
+                       "Ist der Nutzer im Vollbild (Spiel, Film), startet nichts, und es kommt \"Aufgeschoben\": dann schirm nehmen. " +
                        "Gibt es das Ziel nicht oder steht es auf der Sperrliste des Nutzers, kommt ein Fehler und nichts startet.",
                 Params = new[]
                 {
@@ -820,6 +819,7 @@ namespace Geisterhand
         /// </summary>
         static Ergebnis Tue(Werkzeug w, Dictionary<string, string> p)
         {
+            Vollbildregel.Pruefe(w, p);      // vor allem anderen: Danach dürfte es nichts mehr geben, was den Nutzer aus dem Spiel holt
             var fern = Admin.Vielleicht(w.Name, p);      // dort wird auch die Erwartung geprüft
             if (fern != null) return fern;
             string erw = S(p, "erwarte");

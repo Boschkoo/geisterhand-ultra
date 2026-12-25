@@ -1740,9 +1740,9 @@ namespace Geisterhand
                 Sprache.T("Du meldest dich selbst an und schließt das Fenster wieder. Ab dann ist auch die KI dort angemeldet. ") +
                 Sprache.T("Dein Passwort sieht Geisterhand dabei nicht, und die KI füllt nie Passwortfelder aus."));
             Frage(Sprache.T("Stört mich die KI beim Spielen oder im Vollbild?"),
-                Sprache.T("Nein, das soll nicht passieren: Solange du im Vollbild bist, unterlässt sie bei dir alles, was ein Fenster nach vorn holen kann. Auf dem versteckten Bildschirm arbeitet sie weiter. ") +
-                Sprache.T("Neue Fenster öffnet sie bei dir so lange auch nicht, denn manche Programme holen sich beim Öffnen selbst nach vorn. ") +
-                Sprache.T("Was sie dann nicht tun darf, steht im Verlauf als aufgeschoben (zwei Balken)."));
+                Sprache.T("Nein. Solange du im Vollbild bist, sieht sie bei dir nur nach: Sie öffnet, drückt, tippt und rollt dort nichts. Auf dem versteckten Bildschirm arbeitet sie weiter. ") +
+                Sprache.T("Willst du ihr dabei zusehen, öffne den versteckten Bildschirm auf einem zweiten Monitor. ") +
+                Sprache.T("Was sie dann nicht tut, steht im Verlauf als aufgeschoben (zwei Balken)."));
             Frage(Sprache.T("Warum springt manchmal kurz ein Fenster nach vorn?"),
                 Sprache.T("Einige Programme holen sich selbst nach vorn, wenn in ihnen ein Menü aufgeht. Geisterhand gibt dir das Fenster, in dem du gerade warst, sofort zurück."));
             Frage(Sprache.T("Muss dieses Fenster offen bleiben?"),
@@ -2085,7 +2085,7 @@ namespace Geisterhand
         // ------------------------------------------------------------ Seite Einstellungen
 
         Button ortAendern, spracheWechseln;
-        readonly CheckBox stillhalten = new CheckBox(), mitWindows = new CheckBox();
+        readonly CheckBox mitWindows = new CheckBox();
 
         void BaueEinstellungen()
         {
@@ -2094,20 +2094,13 @@ namespace Geisterhand
             ortAendern = Knopf(Sprache.T("Ändern …"), false);
             ortAendern.AccessibleName = Sprache.T("Ändern, wo die KI arbeitet");
             ortAendern.Click += (o, a) => WaehleMonitor();
-            stillhalten.Text = Sprache.T("Stillhalten, solange ich im Vollbild bin");
             mitWindows.Text = Sprache.T("Geisterhand mit Windows starten");
             mitWindows.Enabled = !zweit;
             senden.Text = Sprache.T("Fehlerberichte senden, um Geisterhand zu verbessern");
-            foreach (var k in new[] { stillhalten, mitWindows, senden }) { k.AutoSize = true; k.Font = Stil.Schrift(10.5f); k.Cursor = Cursors.Hand; }
-            stillhalten.AccessibleDescription = StillText;
+            foreach (var k in new[] { mitWindows, senden }) { k.AutoSize = true; k.Font = Stil.Schrift(10.5f); k.Cursor = Cursors.Hand; }
             mitWindows.AccessibleDescription = StartText;
             senden.AccessibleDescription = SendenText;
             // Click statt CheckedChanged: So speichert nur, was der Nutzer selbst umstellt, nicht das Einlesen beim Öffnen der Seite.
-            stillhalten.Click += (o, a) =>
-            {
-                if (Einstellung.Setze("vollbildschutz", stillhalten.Checked ? "an" : null)) ZeigeZustand();
-                else { SpeicherFehler(); LiesEinstellungen(); }
-            };
             mitWindows.Click += (o, a) =>
             {
                 try { Autostart.Setze(mitWindows.Checked); }
@@ -2122,7 +2115,7 @@ namespace Geisterhand
             // Steht absichtlich in der anderen Sprache da: Wer sie sucht, versteht die eingestellte vielleicht nicht.
             spracheWechseln = Knopf(Sprache.Englisch ? "Auf Deutsch umstellen" : "Switch to English", false);
             spracheWechseln.Click += (o, a) => BeginInvoke(new Action(() => WechsleSprache(!Sprache.Englisch)));
-            foreach (Control c in new Control[] { ortAendern, stillhalten, mitWindows, senden, spracheWechseln }) seite.Controls.Add(c);
+            foreach (Control c in new Control[] { ortAendern, mitWindows, senden, spracheWechseln }) seite.Controls.Add(c);
             seite.Resize += (o, a) => OrdneEinstellungen();
             seite.Paint += (o, a) => { Zeichner.Fein(a.Graphics); LegeEinstellungen(a.Graphics, true); };
             seite.Scroll += (o, a) => seite.Invalidate();
@@ -2131,14 +2124,12 @@ namespace Geisterhand
             LiesEinstellungen();
         }
 
-        static string StillText { get { return Sprache.T("Während du spielst, einen Film schaust oder etwas vorführst, rollt die KI dann auch in offenen Fenstern bei dir nicht und füllt keine Felder gewöhnlicher Programme aus. Auf dem versteckten Bildschirm arbeitet sie weiter."); } }
         static string StartText { get { return Sprache.T("Das Fenster liegt nach dem Anmelden in der Taskleiste. So geht Strg + Alt + Pause immer. Die KI kommt auch ohne das aus."); } }
         static string SendenText { get { return Sprache.T("Der automatische Versand kommt mit einer späteren Version. Deine Antwort ist gespeichert und gilt ab dann. Bis dahin bleiben alle Berichte auf deinem PC."); } }
 
         /// <summary>Holt den wirklichen Stand. Er kann sich außerhalb geändert haben, zum Beispiel der Autostart im Task-Manager.</summary>
         void LiesEinstellungen()
         {
-            stillhalten.Checked = Win.SchutzAn;
             mitWindows.Checked = Autostart.An;
             senden.Checked = Einstellung.BerichteSenden == "ja";
         }
@@ -2175,7 +2166,6 @@ namespace Geisterhand
             y += D(34) + D(6);
             y += Zeichner.Absatz(g, Sprache.T("Eine KI, die schon läuft, richtet sich erst nach ihrem Neustart ganz danach."), klein, Stil.Blass, x, y, breite, malen) + D(22);
 
-            y = LegeHaken(g, stillhalten, StillText, x, y, breite, malen);
             y = LegeHaken(g, mitWindows, StartText, x, y, breite, malen);
             y = LegeHaken(g, senden, SendenText, x, y, breite, malen);
 
@@ -2411,7 +2401,7 @@ namespace Geisterhand
             bool pause = Program.Pause;
             Eintrag letzter = alle.Count > 0 ? alle[alle.Count - 1] : null;
             bool arbeitet = !pause && letzter != null && (DateTime.Now - letzter.Zeit).TotalSeconds < 4;
-            string voll = pause || arbeitet || !Win.SchutzAn ? null : Win.Vollbild();
+            string voll = pause || arbeitet ? null : Win.Vollbild();
             string gross, klein;
             Color farbe;
             if (pause)
@@ -2431,7 +2421,7 @@ namespace Geisterhand
             {
                 string wo = Eintrag.SchoenerName(voll, "");
                 gross = Sprache.T("Hält still, solange du im Vollbild bist");
-                klein = Sprache.T("Du bist in ") + (wo.Length > 0 ? wo : voll) + Sprache.T(". Die KI darf lesen, aber nichts öffnen und kein Fenster nach vorn holen.");
+                klein = Sprache.T("Du bist in ") + (wo.Length > 0 ? wo : voll) + Sprache.T(". Die KI sieht bei dir so lange nur nach. Auf dem versteckten Bildschirm arbeitet sie weiter.");
                 farbe = Stil.Blass;
             }
             else
