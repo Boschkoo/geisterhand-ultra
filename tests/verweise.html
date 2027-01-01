@@ -10,5 +10,8 @@
 <p><a href="#ziel" onclick="document.getElementById('ziel').textContent = 'Ziel: erreicht'">Verweis im Web</a></p>
 <p id="ziel">Ziel: offen</p>
 <p><label>Betreff <input id="betreff"></label></p>
+<p><label>Anlage <input type="file" id="anlage" onchange="document.getElementById('datei').textContent = 'Datei: ' + this.files[0].name"></label></p>
+<p id="datei">Datei: keine</p>
+<p><label>Entwurf <input id="entwurf" oninput="window.onbeforeunload = function (e) { e.preventDefault(); return ''; }"></label></p>
 <script>var n = 0;</script>
 </html>

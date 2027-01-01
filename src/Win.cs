@@ -1209,8 +1209,14 @@ namespace Geisterhand
             uint sc = MapVirtualKeyW((uint)vk, 0);
             long l = 1 | ((long)sc << 16) | (Erweitert(vk) ? 1L << 24 : 0);
             Program.Unterwegs = true;
-            PostMessageW(h, 0x0100, (IntPtr)vk, (IntPtr)l);
-            PostMessageW(h, 0x0101, (IntPtr)vk, (IntPtr)(l | (1L << 30) | (1L << 31)));
+            Action druck = () =>
+            {
+                PostMessageW(h, 0x0100, (IntPtr)vk, (IntPtr)l);
+                PostMessageW(h, 0x0101, (IntPtr)vk, (IntPtr)(l | (1L << 30) | (1L << 31)));
+            };
+            // Hält der Nutzer im Spiel nebenan Umschalt, öffnet Enter in der Adresszeile sonst ein neues Fenster, und aus Tab wird Umschalt+Tab.
+            if (Program.AmSchirm && (vk == 0x0D || ZusatzHaengt(h))) OhneZusatz(h, druck);
+            else druck();
         }
 
         /// <summary>

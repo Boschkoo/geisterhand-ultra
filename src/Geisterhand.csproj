@@ -11,7 +11,7 @@
     <ApplicationIcon>geisterhand.ico</ApplicationIcon>
     <AssemblyName>geisterhand</AssemblyName>
     <RootNamespace>Geisterhand</RootNamespace>
-    <Version>0.15.0</Version>
+    <Version>0.15.1</Version>
     <Authors>Boschkoo</Authors>
     <Company>Boschkoo</Company>
     <Product>Geisterhand</Product>
