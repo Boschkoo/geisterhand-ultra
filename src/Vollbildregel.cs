@@ -10,6 +10,8 @@
 // Eine Lücke kann auch er haben: Bittet ein Programm Windows, eine Mailadresse oder eine Store-App zu öffnen, geht das womöglich beim Nutzer auf.
 // Ein Ordner blieb beim Messen auf dem versteckten Bildschirm (25.12.2026), Mail und Store-Apps sind nicht gemessen.
 // Deshalb gilt die Umkehr dort ebenso: Im Vollbild ist nur der eigene Edge erlaubt, und darin nur, was in der Webseite bleibt.
+// Seit 0.15.1 gehört der Dateidialog einer Webseite dazu (Hochladen), aber nur Dateiname, Öffnen und Abbrechen,
+// und Edges Frage „Website verlassen?“, denn ohne Antwort nimmt das Fenster nichts mehr an.
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -52,7 +54,12 @@ namespace Geisterhand
             if (voll == null) return;
             if (Program.AmSchirm)
             {
-                if (ErlaubtImEdge.Contains(w.Name) && EigenerEdge(Werkzeuge.ZielOderFehler(p))) return;
+                if (ErlaubtImEdge.Contains(w.Name))
+                {
+                    IntPtr ziel = Werkzeuge.ZielOderFehler(p);
+                    if (EigenerEdge(ziel)) return;
+                    if (ErlaubtImDateidialog.Contains(w.Name) && Dateidialog(ziel)) return;      // was darin gedrückt wird, prüft PruefeElement
+                }
                 throw new Exception(Anfang(voll) + "So lange bediene ich auf dem versteckten Bildschirm nur Webseiten im eigenen Edge; " + w.Name + " wurde nicht ausgeführt. " +
                                     "Andere Programme können Windows etwas öffnen lassen, und das ginge beim Nutzer auf. Lesen geht weiter. " + Spaeter);
             }
@@ -70,7 +77,38 @@ namespace Geisterhand
             try { return Win.Liste().Any(f => f.Titel == SchirmVollbild.Titel && f.Prozess == "geisterhand" && !f.Mini); } catch { return false; }
         }
 
-        /// <summary>Ein Browserfenster von Edge. Dialoge von Windows, die Edge öffnet (Speichern unter), gehören nicht dazu: Darin lassen sich Ordner öffnen.</summary>
+        /// <summary>
+        /// Der Dialog „Öffnen“, mit dem eine Webseite nach einer Datei fragt. Ohne ihn lässt sich nichts hochladen, solange der Nutzer spielt. Er liegt wie
+        /// sein Edge auf dem versteckten Bildschirm. Kein klick: Ein Rechtsklick auf eine Datei bietet „Öffnen“ an, und das könnte beim Nutzer aufgehen.
+        /// </summary>
+        static readonly HashSet<string> ErlaubtImDateidialog = new HashSet<string> { "druecken", "schreiben", "tasten" };
+
+        const int FeldDateiname = 1148;      // dieselbe Nummer in jedem Öffnen-Dialog von Windows; „Speichern unter“ hat sie nicht
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern IntPtr GetDlgItem(IntPtr dialog, int nummer);
+
+        static bool Dateidialog(IntPtr h)
+        {
+            if (h == IntPtr.Zero) return false;
+            h = Win.GetAncestor(h, 2);
+            if (Win.Klasse(h) != "#32770" || GetDlgItem(h, FeldDateiname) == IntPtr.Zero) return false;
+            uint pid;
+            Win.GetWindowThreadProcessId(h, out pid);
+            return string.Equals(Win.ProzessName(pid), "msedge", StringComparison.OrdinalIgnoreCase);
+        }
+
+        /// <summary>Im Dateidialog gehen nur das Feld „Dateiname“ und die Knöpfe „Öffnen“ und „Abbrechen“. Dateiliste, Menüs und Adressfeld bleiben gesperrt.</summary>
+        static bool ImDateidialogErlaubt(AutomationElement e)
+        {
+            var c = e.Current;
+            if (c.ControlType == ControlType.Edit) return c.AutomationId == "1148";
+            return (c.ControlType == ControlType.Button || c.ControlType == ControlType.SplitButton) && (c.AutomationId == "1" || c.AutomationId == "2");
+        }
+
+        /// <summary>Edges eigene Frage vor dem Verlassen oder Neuladen einer Seite mit Eingaben, deutsch und englisch. „App öffnen?“ gehört nicht dazu.</summary>
+        static readonly HashSet<string> Seitenfrage = new HashSet<string> { "Website verlassen?", "Website neu laden?", "Leave site?", "Reload site?" };
+
+        /// <summary>Ein Browserfenster von Edge. Andere Dialoge von Windows, die Edge öffnet (Speichern unter), gehören nicht dazu: Darin lassen sich Ordner öffnen.</summary>
         static bool EigenerEdge(IntPtr h)
         {
             if (h == IntPtr.Zero || !Win.IstChromium(h)) return false;
@@ -107,7 +145,10 @@ namespace Geisterhand
             {
                 if (i > 200) return "Es ließ sich nicht feststellen, worauf der Schritt trifft";
                 var ct = x.Current.ControlType;
+                if (x.Current.ClassName == "#32770" && Dateidialog((IntPtr)x.Current.NativeWindowHandle))
+                    return ImDateidialogErlaubt(e) ? null : "Im Dateidialog gehen gerade nur das Feld „Dateiname“ und die Knöpfe „Öffnen“ und „Abbrechen“";
                 if (ct == ControlType.TabItem) reiter = true;
+                if (ct == ControlType.Window && art == ControlType.Button && Seitenfrage.Contains(x.Current.Name)) return null;      // beide Knöpfe bleiben im Browser
                 if (ct != ControlType.Hyperlink && ct != ControlType.Document && !(i == 0 && ct == ControlType.Edit)) continue;
                 object p;
                 string wert = x.TryGetCurrentPattern(ValuePattern.Pattern, out p) ? (((ValuePattern)p).Current.Value ?? "").Trim() : "";

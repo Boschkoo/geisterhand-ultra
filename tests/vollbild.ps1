@@ -175,16 +175,41 @@ try {
     Schritt 'versteckt: Feld der Seite' 'schreiben' @{ fenster = $dort; name = 'Betreff'; typ = 'Edit'; text = 'im Spiel' } '^(?!Aufgeschoben|Fehler)'
     Schritt 'versteckt: Link aus dem Browser hinaus' 'druecken' @{ fenster = $dort; name = 'Fremder Verweis'; typ = 'Hyperlink' } $auf
     Schritt 'versteckt: derselbe Link angeklickt' 'klick' @{ fenster = $dort; name = 'Fremder Verweis'; typ = 'Hyperlink' } $auf
+    # Hochladen: Der Dateidialog der Seite liegt auf dem versteckten Bildschirm. Darin gehen Dateiname, Öffnen und Abbrechen, sonst nichts.
+    Schritt 'versteckt: Dateidialog öffnen' 'druecken' @{ fenster = $dort; name = 'Anlage'; typ = 'Button' } '^(?!Aufgeschoben|Fehler)'
+    $dialog = Dort 'Öffnen' 20
+    Schritt 'versteckt: Dateidialog, andere Knöpfe' 'druecken' @{ fenster = $dialog; name = 'Organisieren' } $auf
+    Schritt 'versteckt: Dateidialog, klicken' 'klick' @{ fenster = $dialog; x = 400; y = 200; rechts = $true } $auf
+    Schritt 'versteckt: Dateidialog, Dateiname' 'schreiben' @{ fenster = $dialog; name = 'Dateiname:'; typ = 'Edit'; text = (Join-Path $PSScriptRoot 'tabelle.html') } '^(?!Aufgeschoben|Fehler)'
+    Schritt 'versteckt: Dateidialog, bestätigen' 'tasten' @{ fenster = $dialog; name = 'Dateiname:'; typ = 'Edit'; taste = 'enter' } '^(?!Aufgeschoben|Fehler)'
+    $r = Rufe 'warten' @{ fenster = $dort; suche = 'Datei: tabelle.html'; sekunden = 10 } 15
+    Pruefe 'versteckt: die Datei ist auf der Seite angekommen' (-not $r.Fehler) $r.Text
     # Die Rückfrage ist das einzige Fenster, das Geisterhand dem Nutzer ins Vollbild stellen darf. Es darf den Fokus nicht nehmen.
+    # Hat der Nutzer dauerhaft erlaubt, muss derselbe Schritt ohne Frage durchgehen. Das Fenster wird dann einzeln gezeigt, mit demselben Startzustand (4).
+    $immer = $false
+    try { $immer = ([IO.File]::ReadAllText((Join-Path $env:LOCALAPPDATA 'Geisterhand\einstellungen.json')) | ConvertFrom-Json).rueckfrage -eq 'aus' } catch { }
+    if ($immer) { Schritt 'versteckt: dauerhaft erlaubt, Löschen geht ohne Frage' 'druecken' @{ fenster = $dort; name = 'Löschen'; typ = 'Button' } 'gelöscht' }
     $vor = @(Mitschrift).Count
-    $frage = Auftrag 'tools/call' @{ name = 'druecken'; arguments = @{ fenster = $dort; name = 'Löschen'; typ = 'Button' } }
+    $frage = $null
+    if ($immer) {
+        $daten = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes('{"p":"probe","f":"GH Probe","a":"druecken","n":"Senden"}'))
+        [void](New-Object -ComObject WScript.Shell).Run('"' + $exe + '" rueckfrage ' + $daten, 4, $false)
+    }
+    else { $frage = Auftrag 'tools/call' @{ name = 'druecken'; arguments = @{ fenster = $dort; name = 'Löschen'; typ = 'Button' } } }
     $t = [Diagnostics.Stopwatch]::StartNew()
     do { Lies 200; $da = [Gh.Lage]::FindWindowW([IntPtr]::Zero, 'Geisterhand fragt nach') } while ($da -eq [IntPtr]::Zero -and $t.Elapsed.TotalSeconds -lt 10)
     Start-Sleep -Milliseconds 1500
     $neu = @(@(Mitschrift | Select-Object -Skip $vor) -notmatch '^gemeldet ')
     Pruefe 'die Rückfrage geht auf und nimmt den Fokus nicht' ($da -ne [IntPtr]::Zero -and $neu.Count -eq 0) ('offen: ' + ($da -ne [IntPtr]::Zero) + '; ' + ($neu -join '; '))
-    Sende @{ jsonrpc = '2.0'; method = 'notifications/cancelled'; params = @{ requestId = $frage; reason = 'Prüfung' } }
+    if ($immer) { Get-CimInstance Win32_Process -Filter ("Name='" + (Split-Path $exe -Leaf) + "'") | Where-Object { $_.CommandLine -match ' rueckfrage ' -and $_.ExecutablePath -eq $exe } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force } }
+    else { Sende @{ jsonrpc = '2.0'; method = 'notifications/cancelled'; params = @{ requestId = $frage; reason = 'Prüfung' } } }
     Start-Sleep -Milliseconds 1500
+    # Edges eigene Frage beim Verlassen einer Seite mit Eingaben: Ohne Antwort nimmt das Fenster nichts mehr an.
+    Schritt 'versteckt: Entwurf beginnen' 'tasten' @{ fenster = $dort; name = 'Entwurf'; typ = 'Edit'; text = 'halb fertig' } '^(?!Aufgeschoben|Fehler)'
+    Schritt 'versteckt: andere Adresse' 'schreiben' @{ fenster = $dort; name = 'Adress- und Suchleiste'; typ = 'Edit'; text = 'about:blank' } '^(?!Aufgeschoben|Fehler)'
+    Schritt 'versteckt: Adresse aufrufen' 'tasten' @{ fenster = $dort; name = 'Adress- und Suchleiste'; typ = 'Edit'; taste = 'enter' } '^(?!Aufgeschoben|Fehler)'
+    $frageDort = Dort 'Website verlassen?' 10
+    Schritt 'versteckt: Website verlassen' 'druecken' @{ fenster = $frageDort; name = 'Verlassen'; typ = 'Button' } '^(?!Aufgeschoben|Fehler)'
     Schritt 'versteckt: schließen' 'fensteraktion' @{ fenster = $dort; aktion = 'schliessen' } 'Schließen angefordert'
 
     # Wie nötig ist die Sperre für andere Programme? Eins auf dem versteckten Bildschirm bittet jetzt Windows, einen Ordner zu öffnen, an Geisterhand vorbei.

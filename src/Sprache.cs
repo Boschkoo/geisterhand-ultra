@@ -573,6 +573,7 @@ namespace Geisterhand
             { "Ohne Antwort passiert nichts. Noch ", "Without an answer nothing happens. Time left: " },
             { "Erlauben", "Allow" },
             { "15 Minuten alles erlauben", "Allow everything for 15 min" },
+            { "Immer für diesen Computer erlauben", "Always allow on this computer" },
             { "Ablehnen", "Refuse" },
             { "Die Liste ist ein Schutz gegen Versehen, keine vollständige Abschottung.",
               "The list protects against accidents. It is not a sandbox." },

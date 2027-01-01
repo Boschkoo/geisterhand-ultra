@@ -1777,7 +1777,7 @@ namespace Geisterhand
                 if (davor != null) { Win.Antwortet(ziel, 1000); Thread.Sleep(120); }
                 Vollbildregel.PruefeElement(FokusElement(top, 2000));
             }
-            if (!Rueckfrage.An) return;
+            if (!Rueckfrage.An && !Rueckfrage.InPruefung) return;
             bool web = Win.IstChromium(ziel);
             if (!web)
             {

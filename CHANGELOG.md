@@ -2,6 +2,13 @@
 
 [Deutsch weiter unten](#deutsch)
 
+## 0.15.1 (2027-01-01)
+
+- **Uploads work while you play.** When a web page on the hidden screen asks for a file, the file dialog can now be used in full screen too: the file name field, "Open" and "Cancel". Everything else in the dialog stays locked, and nothing opens on your desktop.
+- The browser's own question "Leave site?" on the hidden screen can now be answered while you play. Before, it blocked the window until you left the game.
+- Enter in the address bar of the hidden screen no longer opens a new window when you happen to hold Shift in your game. Single keys now get the same protection clicks already had.
+- **"Always allow on this computer"** is a new button in the question before sensitive steps. It does the same as the switch in the Geisterhand window, where you can turn the question back on. Steps that go through this way are marked in the history.
+
 ## 0.15.0 (2026-12-25)
 
 Stage 2: sees more, asks first.
@@ -99,6 +106,13 @@ The classic test window takes about 0.4 seconds per read, hence the high numbers
 ---
 
 ## Deutsch
+
+## 0.15.1 (01.01.2027)
+
+- **Hochladen geht auch beim Spielen.** Fragt eine Webseite auf dem versteckten Bildschirm nach einer Datei, lässt sich der Dateidialog jetzt auch im Vollbild bedienen: das Feld „Dateiname“, „Öffnen“ und „Abbrechen“. Alles andere im Dialog bleibt gesperrt, und bei dir geht nichts auf.
+- Die Frage „Website verlassen?“ des Browsers lässt sich auf dem versteckten Bildschirm jetzt auch beantworten, während du spielst. Vorher blockierte sie das Fenster bis zum Ende des Spiels.
+- Enter in der Adresszeile auf dem versteckten Bildschirm öffnet kein neues Fenster mehr, wenn du im Spiel gerade Umschalt hältst. Einzelne Tasten sind jetzt genauso geschützt wie Klicks.
+- **„Immer für diesen Computer erlauben“** ist ein neuer Knopf in der Rückfrage vor heiklen Schritten. Er bewirkt dasselbe wie der Haken im Geisterhand-Fenster, und dort schaltest du die Rückfrage auch wieder ein. Schritte, die so durchgehen, sind im Verlauf gekennzeichnet.
 
 ## 0.15.0 (25.12.2026)
 

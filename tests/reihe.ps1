@@ -918,10 +918,10 @@ function PruefeRueckfrage {
     }
     Start-Sleep -Milliseconds 1500
     $r = Rufe 'druecken' (Ziel2 'Rueckfrage antippen' $null)
-    $teile = WarteStand2 'Tippen' '3'
+    $teile = WarteStand2 'Tippen' '4'      # vier Knöpfe: Erlauben, 15 Minuten, Ablehnen, Immer
     Start-Sleep -Milliseconds 300
     $r = Rufe 'schirm' @{ aktion = 'fenster' }
-    Pruefe 'Rückfrage-Fenster: geschickte Klicks und Tasten beantworten es nicht' ($teile -eq '3' -and $r.Text -match 'Geisterhand fragt nach') ('Teile: ' + $teile + '; ' + $r.Text)
+    Pruefe 'Rückfrage-Fenster: geschickte Klicks und Tasten beantworten es nicht' ($teile -eq '4' -and $r.Text -match 'Geisterhand fragt nach') ('Teile: ' + $teile + '; ' + $r.Text)
     Get-CimInstance Win32_Process -Filter ("Name='" + (Split-Path $script:exe -Leaf) + "'") | Where-Object { $_.CommandLine -match ' rueckfrage ' -and $_.ExecutablePath -eq $script:exe } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
 }
 
@@ -934,7 +934,16 @@ function PruefeTexterkennung {
     if ($r.Text -match 'Texterkennung nicht verf') { Pruefe 'Texterkennung fehlt auf diesem PC und wird so gemeldet' ($r.Text -match 'Sprachpaket') $r.Text; return }
     Pruefe 'lesen erkennt den Text eines selbst gemalten Fensters' ((-not $r.Fehler) -and $r.Text -match 'keine lesbaren Elemente' -and $r.Text -match '(?m)^\d+,\d+ "Rechnung Nummer 2741 vom Dezember"') $r.Text
     Pruefe 'Texterkennung liest auch kleine Schrift' ($r.Text -match 'Der Betrag wird am Freitag gebucht') $r.Text
-    Pruefe 'Texterkennung schwärzt Zugangsschlüssel' ($r.Text -match 'geschwärzt' -and $r.Text -notmatch 'Ab3Ab3Ab3') $r.Text
+    # Windows erkennt die Zeile mit dem Schlüssel nur in gut der Hälfte der Aufnahmen (gemessen 01.01.2027: 36 von 60). Fehlt sie, ist nichts zu schwärzen:
+    # noch einmal lesen, bis sie da war. Sichtbar sein darf der Schlüssel in keiner einzigen Lesung.
+    $z = $r; $offen = $false; $gesehen = $false
+    for ($i = 0; $i -lt 12; $i++) {
+        if ($z.Text -match 'Ab3Ab3') { $offen = $true }
+        if ($z.Text -match 'geschwärzt') { $gesehen = $true }
+        if ($offen -or $gesehen) { break }
+        $z = Rufe 'lesen' @{ fenster = $w }
+    }
+    Pruefe 'Texterkennung schwärzt Zugangsschlüssel' ($gesehen -and -not $offen) $z.Text
     $weiter = [regex]::Match($r.Text, '(?m)^(\d+),(\d+) "Weiter"')
     $ab = [regex]::Match($r.Text, '(?m)^(\d+),(\d+) "Absenden"')
     Pruefe 'Texterkennung trennt, was weit auseinander steht' ($weiter.Success -and $ab.Success) $r.Text

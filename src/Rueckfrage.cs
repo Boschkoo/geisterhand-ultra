@@ -24,7 +24,7 @@ namespace Geisterhand
         /// </summary>
         public const int FristMs = 50000;
 
-        const int Erlaubt = 21, Eine15 = 22, Abgelehnt = 23, Abgelaufen = 24;
+        const int Erlaubt = 21, Eine15 = 22, Abgelehnt = 23, Abgelaufen = 24, Dauerhaft = 25;
         const int FreiMinuten = 15, MerkeAblehnungMs = 120000;
 
         // ---------------------------------------------------------------- Welche Schritte sind heikel?
@@ -129,6 +129,9 @@ namespace Geisterhand
             get { string s; return !Einstellung.HoleSicher("rueckfrage", out s) || s != "aus"; }
         }
 
+        /// <summary>Die Testreihe beantwortet die Fragen selbst. Damit sieht Geisterhand auch dann nach, wenn der Nutzer dauerhaft erlaubt hat.</summary>
+        public static bool InPruefung => !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("GEISTERHAND_RUECKFRAGE_TEST"));
+
         public static bool Setze(bool an)
         {
             return Einstellung.Setze(new Dictionary<string, string> { { "rueckfrage", an ? null : "aus" }, { "rueckfrage_frei_bis", null } });
@@ -163,7 +166,12 @@ namespace Geisterhand
             string titel = Sauber(Win.Titel(haupt), 90), prog = Sauber(Win.Info(haupt).Prozess, 40);
             name = Sauber(name, 160);
             string probe = Probe(haupt, titel);
-            if (probe == null && !An) return false;
+            if (probe == null && !An)
+            {
+                Program.Vermerk = "ohne Rückfrage, dauerhaft erlaubt";      // auch das soll er im Verlauf nachsehen können
+                Program.Log("Rückfrage " + art + " entfällt: dauerhaft erlaubt");
+                return false;
+            }
             DateTime? frei = probe == "frei" ? DateTime.Now.AddMinutes(1) : probe == null ? FreiBis : null;
             if (frei != null)
             {
@@ -182,11 +190,17 @@ namespace Geisterhand
                     throw new Exception("Vom Nutzer abgelehnt (gerade eben, deshalb wurde er nicht noch einmal gefragt): " + was + ". Es wurde nichts ausgeführt.");
             }
             int code = probe != null ? (probe == "ja" ? Erlaubt : probe == "nein" ? Abgelehnt : Abgelaufen) : Zeige(prog, titel, art, name);
-            Program.Log("Rückfrage " + art + " " + was + " → " + (code == Erlaubt ? "erlaubt" : code == Eine15 ? "15 Minuten alles erlaubt" : code == Abgelehnt ? "abgelehnt" : "ohne Antwort"));
+            Program.Log("Rückfrage " + art + " " + was + " → " + (code == Erlaubt ? "erlaubt" : code == Eine15 ? "15 Minuten alles erlaubt" : code == Dauerhaft ? "für diesen Computer immer erlaubt" : code == Abgelehnt ? "abgelehnt" : "ohne Antwort"));
             if (code == Eine15)
             {
                 // Das schreibt der fragende Prozess und nie das Fenster: Ein von Hand gestartetes Fenster gibt damit nichts frei.
                 Einstellung.Setze("rueckfrage_frei_bis", DateTime.UtcNow.AddMinutes(FreiMinuten).AddSeconds(-1).ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture));
+                return true;
+            }
+            if (code == Dauerhaft)
+            {
+                // Dasselbe wie der Haken im Geisterhand-Fenster, dort lässt es sich zurücknehmen. Misslingt das Speichern, gilt das Ja für diesen Schritt.
+                if (!Setze(false)) Program.Log("Die Dauer-Erlaubnis ließ sich nicht speichern");
                 return true;
             }
             if (code == Erlaubt) return true;
@@ -361,7 +375,7 @@ namespace Geisterhand
         {
             public int Antwort = Abgelaufen;
             readonly string prog, fenster, schritt;
-            readonly Mausknopf ja, viertel, nein;
+            readonly Mausknopf ja, viertel, nein, immer;
             readonly System.Windows.Forms.Timer uhr = new System.Windows.Forms.Timer { Interval = 250 };
             readonly long ab = Environment.TickCount64;
             float f = 1f;
@@ -381,10 +395,12 @@ namespace Geisterhand
                 ja = new Mausknopf(Sprache.T("Erlauben"), true);
                 viertel = new Mausknopf(Sprache.T("15 Minuten alles erlauben"), false);
                 nein = new Mausknopf(Sprache.T("Ablehnen"), false);
+                immer = new Mausknopf(Sprache.T("Immer für diesen Computer erlauben"), false);
                 ja.Gedrueckt += () => Schluss(Erlaubt);
                 viertel.Gedrueckt += () => Schluss(Eine15);
                 nein.Gedrueckt += () => Schluss(Abgelehnt);
-                foreach (var k in new[] { ja, viertel, nein })
+                immer.Gedrueckt += () => Schluss(Dauerhaft);
+                foreach (var k in new[] { ja, viertel, nein, immer })
                 {
                     // Geht das Fenster gerade dort auf, wo der Nutzer ohnehin klickt (im Spiel, in einem Programm), zählt dieser Klick nicht.
                     k.Bereit = () => Environment.TickCount64 - ab > 1200;
@@ -455,13 +471,15 @@ namespace Geisterhand
                 int breite = (int)(440 * f), rand = (int)(18 * f), kh = (int)(34 * f);
                 float h;
                 using (var g = CreateGraphics()) h = Male(g, breite, false);
-                Size = new Size(breite, (int)h + kh + rand);
-                int y = (int)h, x = rand, l = (int)(8 * f), frei = breite - 2 * rand - 2 * l;
+                int y = (int)h, x = rand, l = (int)(8 * f);
+                Size = new Size(breite, y + 2 * kh + l + rand);
+                int frei = breite - 2 * rand - 2 * l;
                 int b1 = (int)(frei * 0.26), b2 = (int)(frei * 0.48);
-                foreach (var k in new[] { ja, viertel, nein }) k.F = f;
+                foreach (var k in new[] { ja, viertel, nein, immer }) k.F = f;
                 ja.SetBounds(x, y, b1, kh);
                 viertel.SetBounds(x + b1 + l, y, b2, kh);
                 nein.SetBounds(x + b1 + b2 + 2 * l, y, frei - b1 - b2, kh);
+                immer.SetBounds(x, y + kh + l, breite - 2 * rand, kh);
                 var p = Platz();
                 // Fragen mehrere Sitzungen zugleich, stehen die Fenster übereinander statt aufeinander.
                 int davor = 0;
