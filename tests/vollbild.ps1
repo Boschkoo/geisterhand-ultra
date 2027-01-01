@@ -45,7 +45,7 @@ function Dort([string]$titel, [int]$sek) {
         if ($m.Success) { return $m.Groups[1].Value }
         Start-Sleep -Milliseconds 300
     } while ($t.Elapsed.TotalSeconds -lt $sek)
-    throw ('Auf dem versteckten Bildschirm fehlt: ' + $titel)
+    throw ('Auf dem versteckten Bildschirm fehlt: ' + $titel + '; da ist: ' + ((Rufe 'schirm' @{ aktion = 'fenster' }).Text -replace '\s*[\r\n]+\s*', ' / '))
 }
 
 function Echt([string]$titel, [int]$sek) {
@@ -175,13 +175,16 @@ try {
     Schritt 'versteckt: Feld der Seite' 'schreiben' @{ fenster = $dort; name = 'Betreff'; typ = 'Edit'; text = 'im Spiel' } '^(?!Aufgeschoben|Fehler)'
     Schritt 'versteckt: Link aus dem Browser hinaus' 'druecken' @{ fenster = $dort; name = 'Fremder Verweis'; typ = 'Hyperlink' } $auf
     Schritt 'versteckt: derselbe Link angeklickt' 'klick' @{ fenster = $dort; name = 'Fremder Verweis'; typ = 'Hyperlink' } $auf
+    # Die Aufschriften von Windows und Edge, deutsch und englisch: Auf GitHub läuft ein englisches Windows.
+    if ((Get-UICulture).TwoLetterISOLanguageName -eq 'de') { $wort = @{ oeffnen = 'Öffnen'; organisieren = 'Organisieren'; dateiname = 'Dateiname:'; adresse = 'Adress- und Suchleiste'; frage = 'Website verlassen?'; verlassen = 'Verlassen' } }
+    else { $wort = @{ oeffnen = 'Open'; organisieren = 'Organize'; dateiname = 'File name:'; adresse = 'Address and search bar'; frage = 'Leave site?'; verlassen = 'Leave' } }
     # Hochladen: Der Dateidialog der Seite liegt auf dem versteckten Bildschirm. Darin gehen Dateiname, Öffnen und Abbrechen, sonst nichts.
     Schritt 'versteckt: Dateidialog öffnen' 'druecken' @{ fenster = $dort; name = 'Anlage'; typ = 'Button' } '^(?!Aufgeschoben|Fehler)'
-    $dialog = Dort 'Öffnen' 20
-    Schritt 'versteckt: Dateidialog, andere Knöpfe' 'druecken' @{ fenster = $dialog; name = 'Organisieren' } $auf
+    $dialog = Dort $wort.oeffnen 20
+    Schritt 'versteckt: Dateidialog, andere Knöpfe' 'druecken' @{ fenster = $dialog; name = $wort.organisieren } $auf
     Schritt 'versteckt: Dateidialog, klicken' 'klick' @{ fenster = $dialog; x = 400; y = 200; rechts = $true } $auf
-    Schritt 'versteckt: Dateidialog, Dateiname' 'schreiben' @{ fenster = $dialog; name = 'Dateiname:'; typ = 'Edit'; text = (Join-Path $PSScriptRoot 'tabelle.html') } '^(?!Aufgeschoben|Fehler)'
-    Schritt 'versteckt: Dateidialog, bestätigen' 'tasten' @{ fenster = $dialog; name = 'Dateiname:'; typ = 'Edit'; taste = 'enter' } '^(?!Aufgeschoben|Fehler)'
+    Schritt 'versteckt: Dateidialog, Dateiname' 'schreiben' @{ fenster = $dialog; name = $wort.dateiname; typ = 'Edit'; text = (Join-Path $PSScriptRoot 'tabelle.html') } '^(?!Aufgeschoben|Fehler)'
+    Schritt 'versteckt: Dateidialog, bestätigen' 'tasten' @{ fenster = $dialog; name = $wort.dateiname; typ = 'Edit'; taste = 'enter' } '^(?!Aufgeschoben|Fehler)'
     $r = Rufe 'warten' @{ fenster = $dort; suche = 'Datei: tabelle.html'; sekunden = 10 } 15
     Pruefe 'versteckt: die Datei ist auf der Seite angekommen' (-not $r.Fehler) $r.Text
     # Die Rückfrage ist das einzige Fenster, das Geisterhand dem Nutzer ins Vollbild stellen darf. Es darf den Fokus nicht nehmen.
@@ -206,10 +209,10 @@ try {
     Start-Sleep -Milliseconds 1500
     # Edges eigene Frage beim Verlassen einer Seite mit Eingaben: Ohne Antwort nimmt das Fenster nichts mehr an.
     Schritt 'versteckt: Entwurf beginnen' 'tasten' @{ fenster = $dort; name = 'Entwurf'; typ = 'Edit'; text = 'halb fertig' } '^(?!Aufgeschoben|Fehler)'
-    Schritt 'versteckt: andere Adresse' 'schreiben' @{ fenster = $dort; name = 'Adress- und Suchleiste'; typ = 'Edit'; text = 'about:blank' } '^(?!Aufgeschoben|Fehler)'
-    Schritt 'versteckt: Adresse aufrufen' 'tasten' @{ fenster = $dort; name = 'Adress- und Suchleiste'; typ = 'Edit'; taste = 'enter' } '^(?!Aufgeschoben|Fehler)'
-    $frageDort = Dort 'Website verlassen?' 10
-    Schritt 'versteckt: Website verlassen' 'druecken' @{ fenster = $frageDort; name = 'Verlassen'; typ = 'Button' } '^(?!Aufgeschoben|Fehler)'
+    Schritt 'versteckt: andere Adresse' 'schreiben' @{ fenster = $dort; name = $wort.adresse; typ = 'Edit'; text = 'about:blank' } '^(?!Aufgeschoben|Fehler)'
+    Schritt 'versteckt: Adresse aufrufen' 'tasten' @{ fenster = $dort; name = $wort.adresse; typ = 'Edit'; taste = 'enter' } '^(?!Aufgeschoben|Fehler)'
+    $frageDort = Dort $wort.frage 10
+    Schritt 'versteckt: Website verlassen' 'druecken' @{ fenster = $frageDort; name = $wort.verlassen; typ = 'Button' } '^(?!Aufgeschoben|Fehler)'
     Schritt 'versteckt: schließen' 'fensteraktion' @{ fenster = $dort; aktion = 'schliessen' } 'Schließen angefordert'
 
     # Wie nötig ist die Sperre für andere Programme? Eins auf dem versteckten Bildschirm bittet jetzt Windows, einen Ordner zu öffnen, an Geisterhand vorbei.
